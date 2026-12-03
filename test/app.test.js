@@ -7,9 +7,9 @@ const app = require("../app.js");
 
 const fixture = fs.readFileSync(path.join(__dirname, "fixture-answer.md"), "utf8");
 
-test("ответ модели делится ровно на семь блоков по порядку", () => {
+test("ответ модели делится ровно на восемь блоков по порядку", () => {
   const p = app.parseAnalysis(fixture);
-  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.match(p.blocks[5].body, /Гамлет/);
   assert.strictEqual(p.intro, "");
   assert.match(p.blocks[0].body, /Живаго/);
@@ -22,20 +22,18 @@ test("заголовки распознаются в разных оформле
   }
 });
 
-test("шестой и седьмой блоки узнаются, восьмого нет", () => {
+test("блоки 6–8 узнаются, девятого нет; русская и зарубежная критика раздельно", () => {
   assert.strictEqual(app.headerOf("## 6. СТРУКТУРНЫЙ ДВОЙНИК (СКРЫТЫЙ КАРКАС)", 6), 6);
   assert.strictEqual(app.headerOf("**6) Структурный двойник**", 6), 6);
-  assert.strictEqual(app.headerOf("СКРЫТЫЙ КАРКАС", 6), 6);
-  assert.strictEqual(app.headerOf("8. Что-то ещё", 8), null);
-  assert.strictEqual(app.headerOf("## 7. МНЕНИЕ КРИТИКА (КЛЮЧЕВЫЕ ПРОЧТЕНИЯ)", 7), 7);
-  assert.strictEqual(app.BLOCKS.length, 7);
-  assert.match(app.SYSTEM_PROMPT, /6\. СТРУКТУРНЫЙ ДВОЙНИК/);
-  assert.match(app.SYSTEM_PROMPT, /7\. МНЕНИЕ КРИТИКА/);
-  // порядок: сначала русская традиция, потом зарубежная
-  const seven = app.SYSTEM_PROMPT.split("7. МНЕНИЕ КРИТИКА")[1];
-  assert.ok(seven.indexOf("Мамардашвили") < seven.indexOf("зарубежн"));
+  assert.strictEqual(app.headerOf("## 7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)", 7), 7);
+  assert.strictEqual(app.headerOf("## 8. ЗАРУБЕЖНАЯ КРИТИКА", 8), 8);
+  assert.strictEqual(app.headerOf("ЗАРУБЕЖНАЯ КРИТИКА", 7), 8, "без номера зарубежный блок не путается с русским");
+  assert.strictEqual(app.headerOf("9. Что-то ещё", 9), null);
+  assert.strictEqual(app.BLOCKS.length, 8);
+  const seven = app.SYSTEM_PROMPT.split("7. РУССКАЯ МЫСЛЬ")[1].split("8. ЗАРУБЕЖНАЯ КРИТИКА")[0];
+  for (const name of ["Мамардашвили", "Бахтин", "Лотман", "Аверинцев", "Вересаев", "Шкловский", "Тынянов", "Лихачёв", "Бочаров", "Гаспаров"]) assert.ok(seven.includes(name), name);
   assert.ok(!/\(Шкловский/.test(seven), "все русские имена в основном ряду, не в скобках");
-  for (const name of ["Бахтин", "Лотман", "Аверинцев", "Вересаев", "Шкловский", "Тынянов", "Лихачёв", "Бочаров", "Гаспаров"]) assert.ok(seven.indexOf(name) > 0 && seven.indexOf(name) < seven.indexOf("зарубежн"), name);
+  assert.match(app.SYSTEM_PROMPT, /8\. ЗАРУБЕЖНАЯ КРИТИКА[\s\S]*расходится с русской мыслью/);
 });
 
 test("пункт списка с цифрой внутри блока не становится заголовком", () => {
@@ -113,7 +111,7 @@ test("ввод идёт в запрос как есть: любой порядо
   const p = app.userPrompt("Пастернак Доктор Живаго");
   assert.match(p, /"Пастернак Доктор Живаго"/);
   assert.match(p, /в любом порядке/);
-  assert.match(p, /Строго следуй семи обязательным блокам/);
+  assert.match(p, /Строго следуй восьми обязательным блокам/);
 });
 
 test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {
