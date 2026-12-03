@@ -238,10 +238,9 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 .stage { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 4px; }
 .stage-tag { letter-spacing: 0.18em; }
 .stage-title { margin: 6px 0 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
-.stage-hint { margin: 10px 0 12px; font-size: 13px; color: var(--muted); }
 .stage-go { min-width: 180px; }
 
-.mask-wrap { position: relative; width: min(330px, 86vw); max-width: 100%; }
+.mask-wrap { position: relative; width: min(230px, 62vw); cursor: text; }
 .mask svg { display: block; width: 100%; height: auto; overflow: visible; }
 .mask .ln {
   fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
@@ -252,10 +251,13 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 .mask .thin { stroke-width: 0.9; opacity: 0.7; }
 .mask .gold { stroke: var(--gold); }
 .mask .pupil, .mask .dot { fill: var(--text); transition: fill var(--fast) ease; }
-.mask .mouth-hole { fill: var(--well); }
-.mask .mouth { stroke: var(--gold); stroke-width: 1.8; }
 
-.mask.is-speaking .mouth { stroke-width: 2.2; }
+.mask.is-speaking .mouth { stroke: var(--gold); stroke-width: 2; }
+/* Пока человек печатает, рот маски шевелится */
+.mask.is-talking .mouth {
+  transform-box: fill-box; transform-origin: center top;
+  animation: mask-draw 0s forwards, mask-talk 0.28s ease-in-out infinite alternate;
+}
 .mask.is-speaking .iris { stroke: var(--gold); stroke-width: 2; }
 .mask.is-speaking .pupil { fill: var(--gold); }
 .mask.is-speaking svg { filter: drop-shadow(0 0 14px rgba(212, 175, 106, 0.28)); }
@@ -268,24 +270,17 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 .thinking-card { display: flex; align-items: center; gap: 14px; }
 
 @keyframes mask-draw { to { stroke-dashoffset: 0; } }
+@keyframes mask-talk { from { transform: scaleY(0.5); } to { transform: scaleY(1.5); } }
 @keyframes mask-flow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
-/* Поле ввода лежит во рту маски: координаты рта из viewBox 240×340 */
-.mouth-field { position: absolute; left: 31.6%; width: 36.8%; top: 82.4%; height: 9.4%; display: flex; align-items: center; }
-.mouth-field textarea {
-  width: 100%; height: 100%; resize: none; overflow-y: auto;
-  background: transparent; border: none; outline: none; padding: 0;
-  color: var(--text); caret-color: var(--gold);
-  font: 600 clamp(11px, 3.3vw, 13px)/1.2 var(--font); text-align: center;
-  -webkit-appearance: none; appearance: none;
-}
-.mouth-field textarea::placeholder { color: var(--muted); font-weight: 500; }
-.mask-wrap:focus-within .mouth { stroke-width: 2.4; }
-
+/* Поле ввода под маской */
+.stage-label { align-self: stretch; text-align: left; margin: 14px 2px 0; }
+textarea.title-field { min-height: 0; height: auto; text-align: left; font-size: 16px; line-height: 1.35; resize: none; }
+.stage .stage-go { margin-top: 12px; }
 .examples { margin-top: 18px; }
 .examples .form-label { margin-bottom: 7px; }
 
 @media (prefers-reduced-motion: reduce) {
   .mask .ln { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; }
-  .mask.is-busy .ln { animation: none; }
+  .mask.is-busy .ln, .mask.is-talking .mouth { animation: none; }
 }

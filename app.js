@@ -77,7 +77,7 @@
   ];
 
 
-  /* ================= Маска (из проекта voice→txt, рот открыт под поле ввода) ================= */
+  /* ================= Маска (рисунок из проекта voice→txt без изменений) ================= */
 
   const MASK_SVG = `<svg class="mask-art" viewBox="0 0 240 340" aria-hidden="true">
     <g>
@@ -123,9 +123,9 @@
       <path class="ln thin" d="M110 244 C 114 236, 126 236, 130 244" />
       <path class="ln thin" d="M96 248 C 88 256, 82 266, 84 278 M144 248 C 152 256, 158 266, 156 278" />
       <path class="ln" d="M120 258 C 106 252, 88 256, 74 264 C 68 267, 62 266, 56 260 C 60 272, 76 272, 90 268 C 102 265, 112 264, 120 266 C 128 264, 138 265, 150 268 C 164 272, 180 272, 184 260 C 178 266, 172 267, 166 264 C 152 256, 134 252, 120 258 Z" />
-      <path class="mouth-hole" d="M68 281 C 86 269, 154 269, 172 281 C 164 305, 140 317, 120 317 C 100 317, 76 305, 68 281 Z" />
-      <path class="ln mouth" d="M68 281 C 86 269, 154 269, 172 281 C 164 305, 140 317, 120 317 C 100 317, 76 305, 68 281 Z" />
-      <path class="ln" d="M106 321 C 112 323, 128 323, 134 321 C 129 328, 124 333, 120 339 C 116 333, 111 328, 106 321 Z" />
+      <path class="ln" d="M88 272 C 96 298, 144 298, 152 272 M90 272 C 104 276, 136 276, 150 272" />
+      <path class="ln mouth" d="M98 277 C 106 289, 134 289, 142 277 C 128 281, 112 281, 98 277 Z" />
+      <path class="ln" d="M104 300 C 110 302, 130 302, 136 300 C 130 310, 124 320, 120 334 C 116 320, 110 310, 104 300 Z" />
     </g>
   </svg>`;
 
@@ -470,14 +470,11 @@
       `<form id="askForm" class="stage" autocomplete="off">
         <div class="tag stage-tag">Разбор по схеме</div>
         <h1 class="stage-title">Назовите произведение маске</h1>
-        <div class="mask-wrap">
-          ${maskHtml(state.draft ? "is-speaking" : "")}
-          <label class="mouth-field">
-            <span class="sr-only">Автор и название произведения</span>
-            <textarea id="titleInput" rows="2" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="автор — название">${esc(state.draft)}</textarea>
-          </label>
+        <div class="mask-wrap" data-act="focus-title">
+          ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
         </div>
-        <p class="stage-hint">Наберите автора и название прямо во рту маски</p>
+        <label class="form-label stage-label" for="titleInput">Автор и название</label>
+        <textarea id="titleInput" class="input-field title-field" rows="2" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Борис Пастернак — Доктор Живаго">${esc(state.draft)}</textarea>
         <button type="submit" class="btn-primary stage-go">Разобрать</button>
       </form>
       <div class="examples">
@@ -625,7 +622,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 1. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 2. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -729,6 +726,7 @@
   }
 
   const delArmed = { id: "", timer: 0 };
+  let talkTimer = 0;
 
   main.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-act]");
@@ -790,7 +788,7 @@
   });
 
   main.addEventListener("click", (ev) => {
-    if (ev.target.closest(".mask-wrap") && !ev.target.closest("textarea")) { const i = $("titleInput"); if (i) i.focus(); }
+    if (ev.target.closest(".mask-wrap")) { const i = $("titleInput"); if (i) i.focus(); }
   });
 
   main.addEventListener("submit", (ev) => {
@@ -805,7 +803,12 @@
     if (t.id === "titleInput") {
       state.draft = t.value.replace(/\n/g, " ");
       const m = main.querySelector(".mask-wrap .mask");
-      if (m) m.classList.toggle("is-speaking", Boolean(state.draft.trim()));
+      if (m) {
+        m.classList.toggle("is-speaking", Boolean(state.draft.trim()));
+        m.classList.add("is-talking");
+        clearTimeout(talkTimer);
+        talkTimer = setTimeout(() => m.classList.remove("is-talking"), 600);
+      }
     }
     else if (t.id === "setKey") { s.keys[s.provider] = t.value.trim(); saveSettings(); }
     else if (t.id === "setModel") { s.models[s.provider] = t.value.trim(); saveSettings(); }
