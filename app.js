@@ -469,7 +469,7 @@
     return banner +
       `<form id="askForm" class="stage" autocomplete="off">
         <div class="tag stage-tag">Разбор по схеме</div>
-        <h1 class="stage-title">Назовите произведение маске</h1>
+        <h1 class="stage-title">Назовите произведение гуру</h1>
         <div class="mask-wrap" data-act="focus-title">
           ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
         </div>
@@ -492,7 +492,7 @@
     const caret = '<span class="caret" aria-hidden="true"></span>';
     const parts = [];
     if (cur.status === "thinking") {
-      parts.push('<div class="card thinking-card">' + maskHtml("is-busy small") + '<div class="thinking">Маска думает над разбором…</div></div>');
+      parts.push('<div class="card thinking-card">' + maskHtml("is-busy small") + '<div class="thinking">Гуру думает над разбором…</div></div>');
     }
     if (p.intro) {
       const last = live && !p.blocks.length;
@@ -622,7 +622,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 3. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 4. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
