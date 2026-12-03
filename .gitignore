@@ -1,0 +1,5 @@
+.DS_Store
+test/screens/
+__pycache__/
+node_modules/
+.env

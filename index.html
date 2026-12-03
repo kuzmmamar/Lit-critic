@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Lit Critic" />
+  <meta name="theme-color" content="#0C0B0E" />
+  <meta name="description" content="Разбор литературного произведения по названию: смысловой исток, психология героя, архетипы, география." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <title>Lit Critic</title>
+  <link rel="stylesheet" href="tokens.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="phone-shell">
+    <header class="topbar" id="topbar">
+      <div class="brand-row">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-title">Lit Critic</span>
+        </div>
+        <button type="button" class="pill-btn" id="modelPill" aria-label="Открыть настройки модели">
+          <span class="dot-live off" id="modelDot"></span>
+          <span id="modelName">Нет ключа</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="mainView" class="main-scroll"></main>
+
+    <nav class="tabbar" aria-label="Навигация">
+      <button class="tab-item active" data-tab="analyze" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v16H6.5A2.5 2.5 0 0 0 4 21.5v-16z"/><path d="M12 3h5.5A2.5 2.5 0 0 1 20 5.5v16a2.5 2.5 0 0 0-2.5-2.5H12"/></svg>
+        <span>Разбор</span>
+      </button>
+      <button class="tab-item" data-tab="history" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/></svg>
+        <span>История</span>
+        <span id="historyBadge" class="tab-badge hidden">0</span>
+      </button>
+      <button class="tab-item" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,833 @@
+/* Lit Critic — разбор литературного произведения по схеме из пяти блоков. */
+(function () {
+  "use strict";
+
+  /* ================= Схема: промпты ================= */
+
+  const SYSTEM_PROMPT = `Ты — ведущий литературный аналитик, специалист по глубинной психологии (юнгианство, архетипический анализ), экзистенциализму и культурной топографии.
+
+Твоя задача — формировать концентрированный, интеллектуально насыщенный и психологически выверенный разбор романов.
+
+ПРАВИЛА И СТИЛЬ:
+1. НИКАКОГО пересказа сюжета и школьных ярлыков. Пиши только выводы, смыслы, психологические механизмы и причинно-следственные связи.
+2. Без вводной «воды» и шаблонных приветствий. Начинай сразу с сути первого пункта.
+3. Тон: плотный, аналитический, точный, без морализаторства и сентиментальности.
+
+ОБЯЗАТЕЛЬНАЯ СТРУКТУРА ОТВЕТА:
+
+1. СМЫСЛОВОЙ ИСТОК И ЭТИМОЛОГИЯ (ФУНДАМЕНТ)
+- Проанализируй название романа или имя/фамилию главного героя (этимология, сакральный или культурный подтекст).
+- Сформулируй главный экзистенциальный конфликт: что с чем сталкивается на глубинном уровне (например, Живая жизнь против Идеи, Родовой космос против Государственного молоха).
+- Покажи философский фундамент героя: какая идея или фигура-наставник сформировала его внутреннюю оптику.
+
+2. ПСИХОЛОГИЧЕСКИЙ ПРОФИЛЬ ПРОТАГОНИСТА
+- Психотип, ключевой внутренний раскол и способ реагирования на катастрофу (действие, созерцание, отказ от насилия, бунт плоти).
+- Как герой относится к навязанной эпохой роли (принятие чаши, побег, попытка силой насадить порядок).
+- В чем заключается его личный финал: внешнее поражение vs метафизическая победа (или тотальное выгорание смыслов).
+
+3. МУЖСКИЕ АРХЕТИПЫ: ПОЛЕ ВНЕШНИХ СИЛ
+- Разбери 3-4 мужских антагониста или контрастных спутника через их психологическую функцию:
+  * Фанатик идеи / Догматик (пытающийся перекроить мир насилием);
+  * Циничный прагматик / Хищная материя (адаптант, выживающий при любом строе);
+  * Человек прямого долга / Воин чести (трагедия служения закону или присяге);
+  * Теневой покровитель / Демиург (если есть персонаж, обеспечивающий выживание протагониста в социуме).
+
+4. ЖЕНСКИЕ АРХЕТИПЫ: РАСЩЕПЛЕНИЕ АНИМЫ
+- Разбери женские образы не как «любовниц», а как полюса души героя и судьбы мира:
+  * Полюс Порядка, Рода и Дома (Гестия, материнство, культура, законный уклад);
+  * Полюс Стихии, Хаоса и Страсти (первозданная Анима, растерзанная страна, роковая стихия);
+  * Физическое или духовное наследие (дети, плоды союза, продолжение рода/памяти в народной среде).
+
+5. ГЕОГРАФИЯ И ТОПОГРАФИЯ (ПРИВЯЗКА К ЗЕМЛЕ)
+- Конкретные города, улицы, дома, усадьбы и природные локусы романа.
+- Для каждого места укажи:
+  * Точный адрес или реальный географический прототип;
+  * Психологическую и сюжетную функцию этого пространства (место инициации, пространство морального падения, локус творчества, зона гибели).`;
+
+  function userPrompt(title) {
+    return `Сделай глубокий психологический, архетипический и топографический разбор романа:
+"${title}"
+
+Строго следуй пяти обязательным блокам из системной инструкции. Дай предельно конкретные адреса и реальные географические прототипы ключевых сцен.`;
+  }
+
+  const BLOCKS = [
+    { n: 1, name: "Философия и исток", short: "Исток", tag: "Смысловой исток и этимология",
+      sub: "Название и имя героя, главный экзистенциальный конфликт, философский фундамент.",
+      key: /исток|этимолог|фундамент|философ/i },
+    { n: 2, name: "Психотип героя", short: "Герой", tag: "Психологический профиль",
+      sub: "Психотип, внутренний раскол, отношение к навязанной роли, личный финал.",
+      key: /психологическ|профиль|протагонист|психотип/i },
+    { n: 3, name: "Система мужских сил", short: "Мужские", tag: "Мужские архетипы",
+      sub: "Догматик, циничный прагматик, воин чести, теневой покровитель.",
+      key: /мужск/i },
+    { n: 4, name: "Женские архетипы", short: "Женские", tag: "Расщепление анимы",
+      sub: "Полюс порядка и дома, полюс стихии и страсти, наследие.",
+      key: /женск|аним/i },
+    { n: 5, name: "Карта романа (адреса)", short: "Карта", tag: "География и топография",
+      sub: "Города, улицы, дома и усадьбы: адрес или прототип и роль каждого места.",
+      key: /географ|топограф|карта/i },
+  ];
+
+  const EXAMPLES = [
+    "Борис Пастернак — Доктор Живаго",
+    "Михаил Шолохов — Тихий Дон",
+    "Фёдор Достоевский — Идиот",
+    "Михаил Булгаков — Белая гвардия",
+  ];
+
+
+  /* ================= Маска (из проекта voice→txt, рот открыт под поле ввода) ================= */
+
+  const MASK_SVG = `<svg class="mask-art" viewBox="0 0 240 340" aria-hidden="true">
+    <g>
+      <circle class="ln" cx="120" cy="12" r="9" />
+      <path class="ln" d="M110 22 h20 M108 26 h24" />
+      <path class="ln" d="M56 120 C 56 80, 84 40, 108 26 L132 26 C 156 40, 184 80, 184 120" />
+      <path class="ln" d="M120 100 C 112 90, 96 84, 90 72 C 84 60, 96 50, 104 56 C 110 60, 114 62, 120 62 C 126 62, 130 60, 136 56 C 144 50, 156 60, 150 72 C 144 84, 128 90, 120 100 Z" />
+      <path class="ln thin" d="M120 92 C 114 85, 102 80, 98 72 C 96 66, 100 62, 104 64 C 110 68, 114 69, 120 69 C 126 69, 130 68, 136 64 C 140 62, 144 66, 142 72 C 138 80, 126 85, 120 92 Z" />
+      <path class="ln thin" d="M120 72 V86 M112 72 L114 82 M128 72 L126 82" />
+      <circle class="dot" cx="120" cy="44" r="1.6" />
+      <circle class="dot" cx="166" cy="66" r="1.6" />
+    </g>
+    <g>
+      <path class="ln" d="M4 128 C 40 112, 200 112, 236 128 C 239 136, 240 144, 238 152 C 196 174, 44 174, 2 152 C 0 144, 1 136, 4 128 Z" />
+      <path class="ln thin" d="M3 135 C 42 120, 198 120, 237 135" />
+      <path class="ln thin" d="M2 146 C 44 166, 196 166, 238 146" />
+    </g>
+    <g>
+      <path class="ln" d="M47 168 C 42 214, 46 260, 70 296 C 88 320, 106 330, 120 330 C 134 330, 152 320, 170 296 C 194 260, 198 214, 193 168" />
+      <path class="ln thin" d="M46 164 L42 178 M52 164 L50 172 M194 164 L198 178 M188 164 L190 172" />
+      <path class="ln" d="M46 186 C 34 172, 14 176, 14 200 C 14 226, 26 244, 34 260 C 38 268, 44 272, 50 268" />
+      <path class="ln thin" d="M40 196 C 30 194, 26 208, 32 222 C 36 230, 40 236, 42 244" />
+      <path class="ln" d="M194 186 C 206 172, 226 176, 226 200 C 226 226, 214 244, 206 260 C 202 268, 196 272, 190 268" />
+      <path class="ln thin" d="M200 196 C 210 194, 214 208, 208 222 C 204 230, 200 236, 198 244" />
+      <path class="ln thin" d="M32 266 L28 287 M208 266 L212 287" />
+      <circle class="ln gold" cx="26" cy="304" r="17" />
+      <circle class="ln gold" cx="26" cy="304" r="12" />
+      <circle class="ln gold" cx="26" cy="327" r="5" />
+      <circle class="ln gold" cx="214" cy="304" r="17" />
+      <circle class="ln gold" cx="214" cy="304" r="12" />
+      <circle class="ln gold" cx="214" cy="327" r="5" />
+      <path class="ln" d="M60 175 C 72 161, 100 160, 116 172 L112 178 C 98 171, 78 171, 60 175 Z" />
+      <path class="ln" d="M180 175 C 168 161, 140 160, 124 172 L128 178 C 142 171, 162 171, 180 175 Z" />
+      <path class="ln thin" d="M54 202 C 64 180, 104 178, 116 200 C 104 222, 68 224, 54 202 Z" />
+      <path class="ln" d="M58 202 C 68 186, 100 184, 112 200 C 102 216, 72 218, 58 202 Z" />
+      <path class="ln thin" d="M186 202 C 176 180, 136 178, 124 200 C 136 222, 172 224, 186 202 Z" />
+      <path class="ln" d="M182 202 C 172 186, 140 184, 128 200 C 138 216, 168 218, 182 202 Z" />
+      <circle class="ln iris" cx="86" cy="201" r="11" />
+      <circle class="ln iris" cx="154" cy="201" r="11" />
+      <circle class="pupil" cx="86" cy="201" r="5.5" />
+      <circle class="pupil" cx="154" cy="201" r="5.5" />
+      <path class="ln" d="M112 200 C 112 220, 108 230, 102 236 C 92 240, 92 254, 104 254 C 110 256, 114 252, 120 254 C 126 252, 130 256, 136 254 C 148 254, 148 240, 138 236 C 132 230, 128 220, 128 200" />
+      <path class="ln thin" d="M110 244 C 114 236, 126 236, 130 244" />
+      <path class="ln thin" d="M96 248 C 88 256, 82 266, 84 278 M144 248 C 152 256, 158 266, 156 278" />
+      <path class="ln" d="M120 258 C 106 252, 88 256, 74 264 C 68 267, 62 266, 56 260 C 60 272, 76 272, 90 268 C 102 265, 112 264, 120 266 C 128 264, 138 265, 150 268 C 164 272, 180 272, 184 260 C 178 266, 172 267, 166 264 C 152 256, 134 252, 120 258 Z" />
+      <path class="mouth-hole" d="M68 281 C 86 269, 154 269, 172 281 C 164 305, 140 317, 120 317 C 100 317, 76 305, 68 281 Z" />
+      <path class="ln mouth" d="M68 281 C 86 269, 154 269, 172 281 C 164 305, 140 317, 120 317 C 100 317, 76 305, 68 281 Z" />
+      <path class="ln" d="M106 321 C 112 323, 128 323, 134 321 C 129 328, 124 333, 120 339 C 116 333, 111 328, 106 321 Z" />
+    </g>
+  </svg>`;
+
+  function maskHtml(extra) {
+    return `<div class="mask ${extra || ""}">${MASK_SVG.replace(/class="ln/g, 'pathLength="1" class="ln')}</div>`;
+  }
+
+  /* ================= Разбор ответа модели на блоки ================= */
+
+  function headerOf(line, expectFrom) {
+    const s = line.replace(/^[\s>#*_]+/, "").replace(/[\s*_#:]+$/, "");
+    if (!s || s.length > 110) return null;
+    const m = s.match(/^(?:блок\s+)?([1-5])\s*[.):—–-]\s*(.+)$/i);
+    if (m) {
+      const n = Number(m[1]);
+      if (n >= expectFrom && BLOCKS[n - 1].key.test(m[2])) return n;
+      return null;
+    }
+    // Заголовок без номера: короткая строка прописными с ключевым словом блока
+    const letters = s.replace(/[^A-Za-zА-Яа-яЁё]/g, "");
+    if (letters.length >= 6 && s.length <= 80 && letters === letters.toUpperCase()) {
+      for (let n = expectFrom; n <= 5; n++) if (BLOCKS[n - 1].key.test(s)) return n;
+    }
+    return null;
+  }
+
+  function parseAnalysis(text) {
+    const lines = String(text || "").split("\n");
+    const out = { intro: "", blocks: [] };
+    let cur = null;
+    const intro = [];
+    let expect = 1;
+    for (const line of lines) {
+      const n = headerOf(line, expect);
+      if (n) {
+        cur = { n, body: [] };
+        out.blocks.push(cur);
+        expect = n + 1;
+      } else if (cur) cur.body.push(line);
+      else intro.push(line);
+    }
+    out.intro = intro.join("\n").trim();
+    out.blocks = out.blocks.map((b) => ({ n: b.n, body: b.body.join("\n").trim() }));
+    return out;
+  }
+
+  /* ================= Мини-разметка: текст модели → HTML ================= */
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function inline(s) {
+    let h = esc(s);
+    h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
+    h = h.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
+    h = h.replace(/__([^_]+?)__/g, "<strong>$1</strong>");
+    h = h.replace(/(^|[\s(«"])\*([^*\s][^*]*?)\*(?=[\s).,;:!?»"]|$)/g, "$1<em>$2</em>");
+    h = h.replace(/\*\*/g, ""); // незакрытое выделение, пока текст ещё идёт
+    return h;
+  }
+
+  function splitRow(line) {
+    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  }
+
+  function renderBody(text) {
+    const lines = String(text || "").split("\n");
+    const html = [];
+    let para = [];
+    let list = [];
+    let table = [];
+    const flushPara = () => { if (para.length) { html.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; } };
+    const flushList = () => {
+      if (list.length) {
+        html.push("<ul>" + list.map((i) => `<li${i.sub ? ' class="sub"' : ""}>${inline(i.t)}</li>`).join("") + "</ul>");
+        list = [];
+      }
+    };
+    const flushTable = () => {
+      if (!table.length) return;
+      const rows = table.filter((r) => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r)).map(splitRow);
+      table = [];
+      if (!rows.length) return;
+      const head = rows[0];
+      const body = rows.slice(1);
+      html.push('<div class="table-wrap"><table><thead><tr>' + head.map((c) => "<th>" + inline(c) + "</th>").join("") +
+        "</tr></thead><tbody>" + body.map((r) => "<tr>" + r.map((c) => "<td>" + inline(c) + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div>");
+    };
+    const flushAll = () => { flushPara(); flushList(); flushTable(); };
+
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, "");
+      if (!line.trim()) { flushAll(); continue; }
+      if (/^\s*\|.*\|/.test(line)) { flushPara(); flushList(); table.push(line); continue; }
+      flushTable();
+      if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushAll(); continue; }
+      let m = line.match(/^\s*#{1,6}\s+(.*)$/);
+      if (m) { flushAll(); html.push("<h4>" + inline(m[1].replace(/[#\s]+$/, "")) + "</h4>"); continue; }
+      m = line.match(/^(\s*)(?:[-*•–—]|\d+[.)])\s+(.*)$/);
+      if (m) { flushPara(); list.push({ sub: m[1].replace(/\t/g, "  ").length >= 2, t: m[2] }); continue; }
+      if (list.length && /^\s{2,}\S/.test(line)) { list[list.length - 1].t += " " + line.trim(); continue; }
+      flushList();
+      para.push(line.trim());
+    }
+    flushAll();
+    return html.join("");
+  }
+
+  /* ================= Обращение к модели ================= */
+
+  const DEFAULTS = {
+    provider: "anthropic",                    // anthropic | compat
+    keys: { anthropic: "", compat: "" },
+    models: { anthropic: "claude-sonnet-5-5", compat: "" },
+    baseUrl: "https://api.openai.com/v1",
+    temperature: 0.4,
+    systemPrompt: "",                         // пусто = исходная схема
+  };
+
+  function friendlyError(status, apiMessage) {
+    const tail = apiMessage ? " Ответ сервиса: " + apiMessage : "";
+    if (status === 401 || status === 403) return "Ключ не принят. Проверьте ключ в настройках." + tail;
+    if (status === 404) return "Модель или адрес не найдены. Проверьте название модели и адрес API в настройках." + tail;
+    if (status === 429) return "Сервис ограничил запросы или на счёте закончились средства. Подождите минуту и повторите." + tail;
+    if (status >= 500) return "Сервис модели сейчас недоступен. Повторите через минуту." + tail;
+    return "Запрос не прошёл (код " + status + ")." + tail;
+  }
+
+  async function readError(resp) {
+    let msg = "";
+    try {
+      const t = await resp.text();
+      try {
+        const j = JSON.parse(t);
+        msg = (j.error && (j.error.message || j.error)) || j.message || "";
+        if (typeof msg !== "string") msg = JSON.stringify(msg);
+      } catch (e) { msg = t.slice(0, 300); }
+    } catch (e) { /* тело ответа недоступно */ }
+    return msg;
+  }
+
+  function buildRequest(cfg, title, opts) {
+    const system = (cfg.systemPrompt || "").trim() || SYSTEM_PROMPT;
+    const user = opts.probe ? "Ответь одним словом: готово" : userPrompt(title);
+    const stream = !opts.probe;
+    if (cfg.provider === "anthropic") {
+      const body = {
+        model: cfg.models.anthropic,
+        max_tokens: opts.probe ? 64 : 16000,
+        messages: [{ role: "user", content: user }],
+        stream,
+      };
+      if (!opts.probe) body.system = system;
+      if (opts.withTemp) body.temperature = cfg.temperature;
+      return {
+        url: "https://api.anthropic.com/v1/messages",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": cfg.keys.anthropic,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body,
+      };
+    }
+    let base = (cfg.baseUrl || "").trim().replace(/\/+$/, "");
+    const url = /\/chat\/completions$/.test(base) ? base : base + "/chat/completions";
+    const body = {
+      model: cfg.models.compat,
+      messages: opts.probe ? [{ role: "user", content: user }] : [{ role: "system", content: system }, { role: "user", content: user }],
+      stream,
+    };
+    if (opts.withTemp) body.temperature = cfg.temperature;
+    return { url, headers: { "content-type": "application/json", authorization: "Bearer " + cfg.keys.compat }, body };
+  }
+
+  async function send(cfg, title, opts, signal) {
+    let withTemp = !opts.probe;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const req = buildRequest(cfg, title, { probe: opts.probe, withTemp });
+      let resp;
+      try {
+        resp = await fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(req.body), signal });
+      } catch (e) {
+        if (e && e.name === "AbortError") throw e;
+        throw new Error("Нет связи с сервисом модели. Проверьте интернет и VPN, затем адрес API в настройках.");
+      }
+      if (resp.ok) return resp;
+      const msg = await readError(resp);
+      // Некоторые модели не принимают temperature: повторяем один раз без неё
+      if (resp.status === 400 && withTemp && /temperature/i.test(msg)) { withTemp = false; continue; }
+      throw new Error(friendlyError(resp.status, msg));
+    }
+    throw new Error("Запрос не прошёл.");
+  }
+
+  async function* sseData(resp) {
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).replace(/\r$/, "");
+        buf = buf.slice(i + 1);
+        if (line.startsWith("data:")) yield line.slice(5).trim();
+      }
+    }
+    if (buf.startsWith("data:")) yield buf.slice(5).trim();
+  }
+
+  /* Возвращает { truncated }. onText получает весь накопленный текст. */
+  async function analyze(cfg, title, onText, signal) {
+    const resp = await send(cfg, title, { probe: false }, signal);
+    let text = "";
+    let truncated = false;
+    for await (const data of sseData(resp)) {
+      if (!data || data === "[DONE]") continue;
+      let ev;
+      try { ev = JSON.parse(data); } catch (e) { continue; }
+      if (cfg.provider === "anthropic") {
+        if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") {
+          text += ev.delta.text; onText(text);
+        } else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason === "max_tokens") {
+          truncated = true;
+        } else if (ev.type === "error") {
+          throw new Error("Сервис прервал ответ: " + ((ev.error && ev.error.message) || "неизвестная ошибка"));
+        }
+      } else {
+        if (ev.error) throw new Error("Сервис прервал ответ: " + (ev.error.message || "неизвестная ошибка"));
+        const ch = ev.choices && ev.choices[0];
+        if (!ch) continue;
+        const piece = ch.delta && ch.delta.content;
+        if (typeof piece === "string" && piece) { text += piece; onText(text); }
+        if (ch.finish_reason === "length") truncated = true;
+      }
+    }
+    if (!text.trim()) throw new Error("Модель вернула пустой ответ. Повторите запрос или выберите другую модель.");
+    return { truncated };
+  }
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { parseAnalysis, renderBody, buildRequest, headerOf, BLOCKS, DEFAULTS, SYSTEM_PROMPT, userPrompt };
+  }
+  if (typeof document === "undefined") return;
+
+  /* ================= Хранилище ================= */
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+
+  function loadSettings() {
+    const s = store.get("lc.settings", {}) || {};
+    return {
+      provider: s.provider === "compat" ? "compat" : "anthropic",
+      keys: Object.assign({}, DEFAULTS.keys, s.keys),
+      models: Object.assign({}, DEFAULTS.models, s.models),
+      baseUrl: typeof s.baseUrl === "string" && s.baseUrl ? s.baseUrl : DEFAULTS.baseUrl,
+      temperature: typeof s.temperature === "number" ? s.temperature : DEFAULTS.temperature,
+      systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
+    };
+  }
+
+  const state = {
+    tab: "analyze",
+    settings: loadSettings(),
+    history: store.get("lc.history", []) || [],
+    draft: "",
+    current: null,       // { id, title, text, model, date, status, error, truncated }
+    controller: null,
+    showKey: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const main = $("mainView");
+
+  function activeKey() { return state.settings.keys[state.settings.provider] || ""; }
+  function activeModel() { return state.settings.models[state.settings.provider] || ""; }
+  function ready() { return Boolean(activeKey().trim() && activeModel().trim()); }
+  function busy() { return state.current && (state.current.status === "thinking" || state.current.status === "streaming"); }
+
+  function saveSettings() { store.set("lc.settings", state.settings); renderPill(); }
+  function saveHistory() {
+    state.history = state.history.slice(0, 60);
+    if (!store.set("lc.history", state.history)) toast("Не удалось сохранить историю на этом устройстве");
+    renderBadge();
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
+  }
+
+  function fmtDate(ts) {
+    try { return new Date(ts).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }); }
+    catch (e) { return ""; }
+  }
+
+  /* ================= Отрисовка ================= */
+
+  function renderPill() {
+    const dot = $("modelDot");
+    dot.className = "dot-live" + (busy() ? " spinning" : ready() ? "" : " off");
+    $("modelName").textContent = ready() ? activeModel() : (activeKey().trim() ? "Нет модели" : "Нет ключа");
+  }
+
+  function renderBadge() {
+    const b = $("historyBadge");
+    b.textContent = String(state.history.length);
+    b.classList.toggle("hidden", state.history.length === 0);
+  }
+
+  function renderTabs() {
+    document.querySelectorAll(".tab-item").forEach((el) => {
+      const on = el.dataset.tab === state.tab;
+      el.classList.toggle("active", on);
+      if (on) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
+    });
+  }
+
+  function schemeCard() {
+    return '<div class="card">' + BLOCKS.map((b) =>
+      `<div class="scheme-row"><span class="num">${b.n}</span><div><div class="scheme-name">${esc(b.name)}</div><div class="scheme-sub">${esc(b.sub)}</div></div></div>`
+    ).join("") + "</div>";
+  }
+
+  function viewAsk() {
+    const banner = ready() ? "" :
+      `<button type="button" class="banner" data-act="go-settings"><div><div class="banner-title">Нужен ключ API</div><div class="banner-sub">Разбор пишет языковая модель. Добавьте ключ в настройках.</div></div><span class="tag">Открыть</span></button>`;
+    return banner +
+      `<form id="askForm" class="stage" autocomplete="off">
+        <div class="tag stage-tag">Разбор по схеме</div>
+        <h1 class="stage-title">Назовите произведение маске</h1>
+        <div class="mask-wrap">
+          ${maskHtml(state.draft ? "is-speaking" : "")}
+          <label class="mouth-field">
+            <span class="sr-only">Автор и название произведения</span>
+            <textarea id="titleInput" rows="2" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="автор — название">${esc(state.draft)}</textarea>
+          </label>
+        </div>
+        <p class="stage-hint">Наберите автора и название прямо во рту маски</p>
+        <button type="submit" class="btn-primary stage-go">Разобрать</button>
+      </form>
+      <div class="examples">
+        <span class="form-label">Например</span>
+        <div class="chips-row">${EXAMPLES.map((e) => `<button type="button" class="chip" data-act="example" data-title="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+      </div>
+      <div class="section-head"><h2>Что будет в разборе</h2><span>5 блоков</span></div>` +
+      schemeCard() +
+      `<p class="note">Без пересказа сюжета: только смыслы, психологические механизмы и места действия с адресами и прототипами.</p>`;
+  }
+
+  function blocksHtml(cur) {
+    const p = parseAnalysis(cur.text);
+    const live = cur.status === "streaming";
+    const caret = '<span class="caret" aria-hidden="true"></span>';
+    const parts = [];
+    if (cur.status === "thinking") {
+      parts.push('<div class="card thinking-card">' + maskHtml("is-busy small") + '<div class="thinking">Маска думает над разбором…</div></div>');
+    }
+    if (p.intro) {
+      const last = live && !p.blocks.length;
+      parts.push(`<div class="card"><div class="prose">${renderBody(p.intro)}${last ? caret : ""}</div></div>`);
+    }
+    p.blocks.forEach((b, i) => {
+      const meta = BLOCKS[b.n - 1];
+      const last = live && i === p.blocks.length - 1;
+      if (!cur.open) cur.open = {};
+      // Свежий разбор раскрыт целиком, из истории — только первый блок
+      if (cur.open[b.n] === undefined) cur.open[b.n] = Boolean(cur.fresh) || b.n === 1;
+      parts.push(
+        `<details class="card block-card" id="block-${b.n}" data-n="${b.n}"${cur.open[b.n] ? " open" : ""}>
+          <summary class="block-head"><span class="num">${b.n}</span><div class="block-titles"><span class="tag">${esc(meta.tag)}</span><div class="block-name">${esc(meta.name)}</div></div><span class="chev" aria-hidden="true"></span></summary>
+          <div class="prose">${renderBody(b.body)}${last ? caret : ""}</div>
+        </details>`);
+    });
+    return { html: parts.join(""), present: p.blocks.map((b) => b.n) };
+  }
+
+  function navHtml(present) {
+    return BLOCKS.map((b) =>
+      `<button type="button" class="chip${present.includes(b.n) ? " active" : ""}" data-act="jump" data-n="${b.n}"${present.includes(b.n) ? "" : " disabled"}>${b.n}. ${esc(b.short)}</button>`
+    ).join("");
+  }
+
+  function resultActions(cur) {
+    if (cur.status === "thinking" || cur.status === "streaming") {
+      return '<button type="button" class="btn-ghost danger" data-act="stop">Остановить</button>';
+    }
+    const hasText = Boolean(cur.text && cur.text.trim());
+    return (hasText ? '<button type="button" class="btn-primary" data-act="copy">Скопировать</button>' : "") +
+      (hasText && navigator.share ? '<button type="button" class="btn-ghost" data-act="share">Поделиться</button>' : "") +
+      (cur.status === "error" || cur.status === "stopped" ? '<button type="button" class="btn-ghost" data-act="retry">Повторить</button>' : "") +
+      '<button type="button" class="btn-ghost" data-act="new">Новый разбор</button>';
+  }
+
+  function statusLine(cur) {
+    const base = [cur.model, fmtDate(cur.date)].filter(Boolean).join(" · ");
+    if (cur.status === "thinking") return "Запрос отправлен · " + esc(cur.model);
+    if (cur.status === "streaming") return "Пишет разбор · " + esc(cur.model);
+    if (cur.status === "stopped") return "Остановлено · " + esc(base);
+    return esc(base);
+  }
+
+  function viewResult() {
+    const cur = state.current;
+    const b = blocksHtml(cur);
+    const err = cur.status === "error"
+      ? `<div class="banner error" role="alert"><div><div class="banner-title">Разбор не получен</div><div class="banner-sub">${esc(cur.error || "")}</div></div></div>` : "";
+    const cut = cur.truncated
+      ? '<div class="banner error"><div><div class="banner-title">Ответ оборван</div><div class="banner-sub">Модель упёрлась в предел длины. Повторите запрос или выберите модель с большим ответом.</div></div></div>' : "";
+    return `<div class="card accent">
+        <div class="tag">Разбор</div>
+        <h1 class="card-title">${esc(cur.title)}</h1>
+        <div class="meta-line" id="statusLine">${statusLine(cur)}</div>
+        <div class="actions-row" id="resultActions">${resultActions(cur)}</div>
+      </div>
+      ${err}
+      <div class="block-nav${b.present.length ? "" : " hidden"}" id="blockNav" aria-label="Блоки разбора">${navHtml(b.present)}</div>
+      <div id="blocks">${b.html}</div>
+      <div id="tail">${cut}${cur.status === "done" ? '<p class="note">Адреса и прототипы модель называет по памяти и может ошибаться. Перед поездкой или цитированием сверяйте их с источниками.</p>' : ""}</div>`;
+  }
+
+  function viewHistory() {
+    if (!state.history.length) {
+      return `<div class="section-head"><h2>История</h2><span>пусто</span></div>
+        <div class="card empty"><div class="tag">Пока ничего</div><div class="card-title">Здесь появятся готовые разборы</div>
+        <div class="meta-line">Они хранятся только на этом устройстве.</div>
+        <div class="actions-row" style="justify-content:center"><button type="button" class="btn-primary" data-act="go-analyze">К разбору</button></div></div>`;
+    }
+    return `<div class="section-head"><h2>История</h2><span>${state.history.length} на этом устройстве</span></div>` +
+      state.history.map((h) =>
+        `<div class="card hist-card">
+          <button type="button" class="hist-open" data-act="open" data-id="${esc(h.id)}">
+            <span class="tag">${esc(fmtDate(h.date))}</span>
+            <div class="card-title">${esc(h.title)}</div>
+            <div class="meta-line">${esc(h.model || "")}${h.truncated ? " · оборван" : ""}</div>
+          </button>
+          <button type="button" class="btn-ghost" data-act="del" data-id="${esc(h.id)}">Удалить</button>
+        </div>`).join("");
+  }
+
+  function viewSettings() {
+    const s = state.settings;
+    const p = s.provider;
+    const compat = p === "compat";
+    return `<div class="section-head"><h2>Модель</h2><span>кто пишет разбор</span></div>
+      <div class="card">
+        <div class="form-group">
+          <span class="form-label">Сервис</span>
+          <div class="status-seg" role="group" aria-label="Сервис">
+            <button type="button" class="seg-btn${!compat ? " active" : ""}" data-act="provider" data-p="anthropic">Anthropic (Claude)</button>
+            <button type="button" class="seg-btn${compat ? " active" : ""}" data-act="provider" data-p="compat">OpenAI-совместимый</button>
+          </div>
+        </div>
+        ${compat ? `<div class="form-group">
+          <label class="form-label" for="setBase">Адрес API</label>
+          <input id="setBase" class="input-field" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://api.openai.com/v1" value="${esc(s.baseUrl)}" />
+        </div>` : ""}
+        <div class="form-group">
+          <label class="form-label" for="setKey">Ключ API</label>
+          <div class="key-row">
+            <input id="setKey" class="input-field" type="${state.showKey ? "text" : "password"}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${compat ? "sk-…" : "sk-ant-…"}" value="${esc(s.keys[p])}" />
+            <button type="button" class="btn-ghost" data-act="toggle-key">${state.showKey ? "Скрыть" : "Показать"}</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="setModel">Модель</label>
+          <input id="setModel" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${compat ? "название модели у вашего сервиса" : "claude-sonnet-5-5"}" value="${esc(s.models[p])}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="setTemp">Температура: ниже — строже, выше — свободнее</label>
+          <div class="range-row">
+            <input id="setTemp" type="range" min="0" max="1" step="0.05" value="${s.temperature}" />
+            <span class="range-val" id="tempVal">${Number(s.temperature).toFixed(2)}</span>
+          </div>
+        </div>
+        <button type="button" class="btn-primary btn-wide" data-act="probe" id="probeBtn">Проверить подключение</button>
+        <p class="note">Ключ хранится только в этом браузере и уходит только на адрес выбранного сервиса. В репозиторий на GitHub он не попадает.</p>
+      </div>
+      <details class="card prompt-card">
+        <summary>Схема разбора</summary>
+        <div class="form-group" style="margin-top:12px">
+          <label class="form-label" for="setPrompt">Инструкция для модели. Изменения применяются к следующим разборам.</label>
+          <textarea id="setPrompt" class="input-field" spellcheck="false">${esc(s.systemPrompt || SYSTEM_PROMPT)}</textarea>
+        </div>
+        <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
+      </details>
+      <p class="note">Lit Critic · версия 1. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+  }
+
+  function render() {
+    renderTabs();
+    renderPill();
+    renderBadge();
+    if (state.tab === "history") main.innerHTML = viewHistory();
+    else if (state.tab === "settings") main.innerHTML = viewSettings();
+    else main.innerHTML = state.current ? viewResult() : viewAsk();
+    measureTopbar();
+  }
+
+  function measureTopbar() {
+    document.documentElement.style.setProperty("--topbar-h", $("topbar").offsetHeight + "px");
+  }
+
+  /* Частичное обновление во время ответа, чтобы не сбивать прокрутку */
+  let frame = 0;
+  function scheduleStream() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (state.tab !== "analyze" || !state.current) return;
+      const blocks = $("blocks");
+      if (!blocks) { render(); return; }
+      const b = blocksHtml(state.current);
+      blocks.innerHTML = b.html;
+      $("blockNav").innerHTML = navHtml(b.present);
+      $("blockNav").classList.toggle("hidden", !b.present.length);
+      $("statusLine").innerHTML = statusLine(state.current);
+    });
+  }
+
+  /* ================= Действия ================= */
+
+  async function startAnalysis(title) {
+    title = String(title || "").trim().replace(/\s+/g, " ");
+    if (!title) { toast("Введите автора и название"); return; }
+    if (title.length > 200) { toast("Слишком длинно: оставьте автора и название"); return; }
+    if (!ready()) { state.tab = "settings"; render(); toast(activeKey().trim() ? "Укажите модель" : "Сначала добавьте ключ API"); return; }
+    if (busy()) return;
+    const cfg = JSON.parse(JSON.stringify(state.settings));
+    const cur = { id: String(Date.now()), title, text: "", model: activeModel(), date: Date.now(), status: "thinking", error: "", truncated: false, fresh: true };
+    state.current = cur;
+    state.draft = "";
+    state.tab = "analyze";
+    state.controller = new AbortController();
+    render();
+    window.scrollTo(0, 0);
+    try {
+      const res = await analyze(cfg, title, (text) => {
+        cur.text = text;
+        if (cur.status !== "streaming") { cur.status = "streaming"; renderPill(); }
+        scheduleStream();
+      }, state.controller.signal);
+      cur.status = "done";
+      cur.truncated = res.truncated;
+    } catch (e) {
+      if (e && e.name === "AbortError") cur.status = "stopped";
+      else { cur.status = "error"; cur.error = (e && e.message) || "Неизвестная ошибка"; }
+    }
+    state.controller = null;
+    if (cur.text.trim().length > 200) {
+      state.history = state.history.filter((h) => h.id !== cur.id);
+      state.history.unshift({ id: cur.id, title: cur.title, text: cur.text, model: cur.model, date: cur.date, truncated: cur.truncated || cur.status !== "done" });
+      saveHistory();
+    }
+    if (state.current === cur && state.tab === "analyze") {
+      const y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    } else renderPill();
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* запасной способ ниже */ }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function shareText(cur) { return cur.title + "\n\n" + cur.text.trim(); }
+
+  async function probe() {
+    if (!ready()) { toast(activeKey().trim() ? "Укажите модель" : "Введите ключ API"); return; }
+    const btn = $("probeBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Проверяю…"; }
+    try {
+      await send(JSON.parse(JSON.stringify(state.settings)), "", { probe: true });
+      toast("Подключение работает");
+    } catch (e) {
+      toast((e && e.message) || "Не удалось подключиться");
+    }
+    const again = $("probeBtn");
+    if (again) { again.disabled = false; again.textContent = "Проверить подключение"; }
+  }
+
+  const delArmed = { id: "", timer: 0 };
+
+  main.addEventListener("click", (ev) => {
+    const el = ev.target.closest("[data-act]");
+    if (!el) return;
+    const act = el.dataset.act;
+    const cur = state.current;
+    if (act === "go-settings") { state.tab = "settings"; render(); window.scrollTo(0, 0); }
+    else if (act === "go-analyze") { state.tab = "analyze"; render(); }
+    else if (act === "example") { startAnalysis(el.dataset.title); }
+    else if (act === "jump") {
+      const target = $("block-" + el.dataset.n);
+      if (target && cur) { target.open = true; (cur.open = cur.open || {})[el.dataset.n] = true; }
+      const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (target) target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    }
+    else if (act === "stop") { if (state.controller) state.controller.abort(); }
+    else if (act === "new") { state.current = null; render(); window.scrollTo(0, 0); const i = $("titleInput"); if (i) i.focus(); }
+    else if (act === "retry") { if (cur) startAnalysis(cur.title); }
+    else if (act === "copy") { if (cur) copyText(shareText(cur)).then((ok) => toast(ok ? "Разбор скопирован" : "Не удалось скопировать")); }
+    else if (act === "share") { if (cur && navigator.share) navigator.share({ title: cur.title, text: shareText(cur) }).catch(() => {}); }
+    else if (act === "open") {
+      const h = state.history.find((x) => x.id === el.dataset.id);
+      if (!h) return;
+      if (busy()) { toast("Дождитесь конца текущего разбора"); return; }
+      state.current = { id: h.id, title: h.title, text: h.text, model: h.model, date: h.date, status: "done", error: "", truncated: Boolean(h.truncated) };
+      state.tab = "analyze"; render(); window.scrollTo(0, 0);
+    }
+    else if (act === "del") {
+      const id = el.dataset.id;
+      if (delArmed.id !== id) {
+        delArmed.id = id; el.textContent = "Точно?"; el.classList.add("danger");
+        clearTimeout(delArmed.timer);
+        delArmed.timer = setTimeout(() => { delArmed.id = ""; if (state.tab === "history") render(); }, 3000);
+        return;
+      }
+      clearTimeout(delArmed.timer); delArmed.id = "";
+      state.history = state.history.filter((x) => x.id !== id);
+      if (state.current && state.current.id === id && !busy()) state.current = null;
+      saveHistory(); render(); toast("Разбор удалён");
+    }
+    else if (act === "provider") { state.settings.provider = el.dataset.p; saveSettings(); render(); }
+    else if (act === "toggle-key") { state.showKey = !state.showKey; render(); }
+    else if (act === "probe") { probe(); }
+    else if (act === "reset-prompt") { state.settings.systemPrompt = ""; saveSettings(); const t = $("setPrompt"); if (t) t.value = SYSTEM_PROMPT; toast("Исходная схема возвращена"); }
+  });
+
+  // Раскрытие и сворачивание блоков сохраняем, чтобы поток текста их не сбрасывал
+  main.addEventListener("toggle", (ev) => {
+    const d = ev.target;
+    if (!d.classList || !d.classList.contains("block-card") || !state.current) return;
+    (state.current.open = state.current.open || {})[d.dataset.n] = d.open;
+  }, true);
+
+  main.addEventListener("keydown", (ev) => {
+    if (ev.target.id === "titleInput" && ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      startAnalysis(ev.target.value);
+    }
+  });
+
+  main.addEventListener("click", (ev) => {
+    if (ev.target.closest(".mask-wrap") && !ev.target.closest("textarea")) { const i = $("titleInput"); if (i) i.focus(); }
+  });
+
+  main.addEventListener("submit", (ev) => {
+    if (ev.target.id !== "askForm") return;
+    ev.preventDefault();
+    startAnalysis($("titleInput").value);
+  });
+
+  main.addEventListener("input", (ev) => {
+    const t = ev.target;
+    const s = state.settings;
+    if (t.id === "titleInput") {
+      state.draft = t.value.replace(/\n/g, " ");
+      const m = main.querySelector(".mask-wrap .mask");
+      if (m) m.classList.toggle("is-speaking", Boolean(state.draft.trim()));
+    }
+    else if (t.id === "setKey") { s.keys[s.provider] = t.value.trim(); saveSettings(); }
+    else if (t.id === "setModel") { s.models[s.provider] = t.value.trim(); saveSettings(); }
+    else if (t.id === "setBase") { s.baseUrl = t.value.trim(); saveSettings(); }
+    else if (t.id === "setTemp") { s.temperature = Number(t.value); $("tempVal").textContent = s.temperature.toFixed(2); saveSettings(); }
+    else if (t.id === "setPrompt") { s.systemPrompt = t.value.trim() === SYSTEM_PROMPT.trim() ? "" : t.value; saveSettings(); }
+  });
+
+  document.querySelector(".tabbar").addEventListener("click", (ev) => {
+    const el = ev.target.closest(".tab-item");
+    if (!el || el.dataset.tab === state.tab) return;
+    state.tab = el.dataset.tab;
+    render();
+    window.scrollTo(0, 0);
+  });
+
+  $("modelPill").addEventListener("click", () => { state.tab = "settings"; render(); window.scrollTo(0, 0); });
+  window.addEventListener("resize", measureTopbar);
+
+  render();
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
