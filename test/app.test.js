@@ -34,6 +34,7 @@ test("шестой и седьмой блоки узнаются, восьмог
   // порядок: сначала русская традиция, потом зарубежная
   const seven = app.SYSTEM_PROMPT.split("7. МНЕНИЕ КРИТИКА")[1];
   assert.ok(seven.indexOf("Мамардашвили") < seven.indexOf("зарубежн"));
+  for (const name of ["Бахтин", "Лотман", "Аверинцев", "Вересаев"]) assert.ok(seven.indexOf(name) > 0 && seven.indexOf(name) < seven.indexOf("зарубежн"), name);
 });
 
 test("пункт списка с цифрой внутри блока не становится заголовком", () => {
