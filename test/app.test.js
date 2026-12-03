@@ -80,7 +80,10 @@ function cfgFor(provider) {
 test("по умолчанию разбор пишет Gemini, у всех четырёх сервисов есть модель", () => {
   assert.strictEqual(app.DEFAULTS.provider, "gemini");
   assert.deepStrictEqual(app.PROVIDER_ORDER, ["gemini", "openai", "xai", "anthropic"]);
-  for (const p of app.PROVIDER_ORDER) assert.ok(app.DEFAULTS.models[p], p);
+  for (const p of app.PROVIDER_ORDER) {
+    assert.strictEqual(app.DEFAULTS.models[p], "", p + ": по умолчанию автовыбор");
+    assert.ok(app.PROVIDERS[p].model && app.PROVIDERS[p].modelsUrl, p + ": есть запасная модель и адрес списка");
+  }
 });
 
 test("Gemini, ChatGPT и Grok: chat/completions, уровень рассуждения high, без temperature", () => {
@@ -135,15 +138,32 @@ test("у маски гуру есть закрытые веки и открыт�
   assert.match(app.MASK_SVG, /class="ln mouth"/);
 });
 
-test("Gemini по умолчанию — gemini-4-neon; старые настройки переходят на неё, своя модель сохраняется", () => {
-  assert.strictEqual(app.PROVIDERS.gemini.model, "gemini-4-neon");
-  assert.strictEqual(app.buildRequest(cfgFor("gemini"), "Идиот", {}).body.reasoning_effort, "high");
-  const old = app.settingsFrom({ v: 2, provider: "gemini", keys: { gemini: "k" }, models: { gemini: "gemini-4-argon", openai: "gpt-6.2-astra" } });
-  assert.strictEqual(old.models.gemini, "gemini-4-neon");
-  assert.strictEqual(old.keys.gemini, "k", "ключ не теряется");
-  const custom = app.settingsFrom({ v: 2, models: { gemini: "gemini-3.8-flash" } });
-  assert.strictEqual(custom.models.gemini, "gemini-3.8-flash");
+test("автовыбор берёт самую сильную модель каждого сервиса", () => {
+  assert.strictEqual(app.pickBest("gemini", ["models/gemini-3.8-flash", "models/gemini-4-neon", "models/gemini-4-argon",
+    "models/gemini-4-hydrogen", "models/gemini-3.1-pro-preview", "models/gemini-3.1-flash-image", "models/gemini-3.8-flash-tts", "models/text-embedding-004"]), "gemini-4-argon");
+  assert.strictEqual(app.pickBest("gemini", ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash"]), "gemini-4-neon");
+  assert.strictEqual(app.pickBest("openai", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-terra", "gpt-6.2-astra-2026-11-17",
+    "gpt-5.2-chat-latest", "gpt-6-mini", "gpt-4o-realtime-preview", "o3", "dall-e-3"]), "gpt-6.2-astra");
+  assert.strictEqual(app.pickBest("xai", ["grok-4.6", "grok-4.7", "grok-4-1-fast", "grok-4.20-multi-agent", "grok-imagine-video", "grok-4.5"]), "grok-4.7");
+  assert.strictEqual(app.pickBest("anthropic", ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2"]), "claude-fable-5-2");
+  assert.strictEqual(app.pickBest("anthropic", ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-4-8"]), "claude-opus-5-5");
+  assert.strictEqual(app.pickBest("xai", ["grok-imagine-image"]), "", "нет подходящих — пусто, сработает запасная модель");
+});
+
+test("старые модели по умолчанию в настройках сменяются автовыбором, своя модель и ключ остаются", () => {
+  const old = app.settingsFrom({ v: 3, provider: "gemini", keys: { gemini: "k" }, models: { gemini: "gemini-4-neon", openai: "gpt-6.2-astra", xai: "grok-4.7", anthropic: "claude-opus-5-5" } });
+  for (const p of app.PROVIDER_ORDER) assert.strictEqual(old.models[p], "", p);
+  assert.strictEqual(old.keys.gemini, "k");
+  assert.strictEqual(app.settingsFrom({ v: 3, models: { gemini: "gemini-3.8-flash" } }).models.gemini, "gemini-3.8-flash");
   assert.strictEqual(app.settingsFrom({}).provider, "gemini");
+});
+
+test("выбранная модель уходит в запрос, уровень high", () => {
+  const cfg = cfgFor("gemini");
+  cfg.model = "gemini-4-argon";
+  const r = app.buildRequest(cfg, "Идиот", {});
+  assert.strictEqual(r.body.model, "gemini-4-argon");
+  assert.strictEqual(r.body.reasoning_effort, "high");
 });
 
 test("своя модель из настроек уходит в запрос", () => {

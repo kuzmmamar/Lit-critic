@@ -12,14 +12,16 @@
 
 ## Параметры запроса
 
-Разбор пишет один из четырёх сервисов на выбор, у каждого — самая сильная модель для такого разбора и **уровень рассуждения high** (решение владельца, 3.12.2026):
+Разбор пишет один из четырёх сервисов на выбор с **уровнем рассуждения high**. **Модель выбирается сама** (решение владельца, 3.12.2026): приложение запрашивает у сервиса список моделей, доступных по ключу, и берёт самую сильную. Правило: сначала старшая версия, затем ступень линейки, затем стабильная, а не preview, затем младшая версия. Служебные модели (картинки, речь, «lite», «mini», «fast» и т. п.) не участвуют. Выбор кэшируется на сутки. Если список получить не удалось, берётся запасная модель.
 
-| Сервис | Модель по умолчанию | Как задан уровень high | Источник |
-|---|---|---|---|
-| Gemini (по умолчанию) | `gemini-4-neon` | `reasoning_effort: "high"` | https://blog.google/intl/en-in/products/introducing-gemini-4-neon/, https://ai.google.dev/gemini-api/docs/openai |
-| ChatGPT | `gpt-6.2-astra` | `reasoning_effort: "high"` | https://developers.openai.com/api/docs/changelog |
-| Grok | `grok-4.7` | `reasoning_effort: "high"` | https://docs.x.ai/guides/reasoning |
-| Claude | `claude-opus-5-5` | `output_config.effort: "high"` | https://platform.claude.com/docs/en/build-with-claude/effort |
+| Сервис | Ступени линейки, от сильной | Запасная модель | Уровень high | Источник |
+|---|---|---|---|---|
+| Gemini (по умолчанию) | Argon → Carbon → Neon → Pro → Hydrogen → Flash | `gemini-4-argon` | `reasoning_effort: "high"` | https://ai.google.dev/gemini-api/docs, https://ai.google.dev/gemini-api/docs/openai |
+| ChatGPT | Astra → Sol → Terra → Luna | `gpt-6.2-astra` | `reasoning_effort: "high"` | https://developers.openai.com/api/docs/changelog |
+| Grok | по номеру версии | `grok-4.7` | `reasoning_effort: "high"` | https://docs.x.ai/guides/reasoning |
+| Claude | Mythos → Fable → Opus → Sonnet → Haiku | `claude-opus-5-5` | `output_config.effort: "high"` | https://platform.claude.com/docs/en/build-with-claude/effort |
+
+Свою модель можно вписать в настройках, тогда автовыбор для этого сервиса отключается. *Порядок ступеней Carbon и Neon после Argon взят из описаний Google и обзоров; если Google поменяет линейку, правило в `PROVIDERS` в `app.js` правится одной строкой.*
 
 - **Температура не передаётся.** В исходной схеме рекомендована 0,3–0,5, но у моделей с рассуждением она не работает: Google пишет, что Gemini 4 и Gemini 3.6+ игнорируют `temperature`; OpenAI — что `gpt-6-astra` не поддерживает свою `temperature`. Строгость фактов теперь обеспечивает уровень рассуждения. *Для `gpt-6.2-astra` и `grok-4.7` отказ от temperature принят по аналогии, отдельно не подтверждён.*
 - Исходная схема называла Claude 3.5 Sonnet, GPT-4o и Gemini 1.5 Pro / 2.0 Flash — это устаревшие модели; заменены актуальными по документации выше на 3.12.2026. Модель любого сервиса можно сменить в настройках.

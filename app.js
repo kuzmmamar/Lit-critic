@@ -271,41 +271,80 @@
 
   /* ================= Обращение к модели ================= */
 
-  /* Четыре сервиса. У каждого — самая сильная модель для разбора и уровень рассуждения high.
-     Модели и параметры сверены с документацией сервисов 3.12.2026 (см. docs/tech.md). */
+  /* Четыре сервиса. Модель выбирается сама: приложение спрашивает у сервиса список моделей
+     по ключу и берёт самую сильную по правилам ниже. Уровень рассуждения у всех — high.
+     model — запасная модель, если список получить не удалось. Сверено с документацией 3.12.2026. */
   const PROVIDERS = {
     gemini: {
-      label: "Gemini", vendor: "Google", model: "gemini-4-neon",
+      label: "Gemini", vendor: "Google", model: "gemini-4-argon",
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      modelsUrl: "https://generativelanguage.googleapis.com/v1beta/openai/models",
       keyHint: "AIza…", keyUrl: "https://aistudio.google.com/apikey",
+      family: /^gemini-\d/,
+      skip: /image|tts|live|lite|transcribe|embed|aqa|robotics|omni|audio|nano|banana|gemma|computer|research|antigravity|decision|customtools|-exp/,
+      tiers: ["argon", "carbon", "neon", "pro", "hydrogen", "flash"],
     },
     openai: {
       label: "ChatGPT", vendor: "OpenAI", model: "gpt-6.2-astra",
       url: "https://api.openai.com/v1/chat/completions",
+      modelsUrl: "https://api.openai.com/v1/models",
       keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys",
+      family: /^gpt-\d/,
+      skip: /mini|nano|audio|realtime|search|codex|image|tts|transcribe|embed|instruct|chat-latest|-pro|oss|\d{4}-\d{2}-\d{2}/,
+      tiers: ["astra", "sol", "terra", "luna"],
     },
     xai: {
       label: "Grok", vendor: "xAI", model: "grok-4.7",
       url: "https://api.x.ai/v1/chat/completions",
+      modelsUrl: "https://api.x.ai/v1/models",
       keyHint: "xai-…", keyUrl: "https://console.x.ai",
+      family: /^grok-\d/,
+      skip: /fast|mini|code|image|imagine|vision|video|voice|multi-agent|beta|-\d{4}$/,
+      tiers: [],
     },
     anthropic: {
       label: "Claude", vendor: "Anthropic", model: "claude-opus-5-5",
       url: "https://api.anthropic.com/v1/messages",
+      modelsUrl: "https://api.anthropic.com/v1/models?limit=1000",
       keyHint: "sk-ant-…", keyUrl: "https://platform.claude.com",
+      family: /^claude-/,
+      skip: /^$/,
+      tiers: ["mythos", "fable", "opus", "sonnet", "haiku"],
     },
   };
   const PROVIDER_ORDER = ["gemini", "openai", "xai", "anthropic"];
-  // Прежние модели по умолчанию: при смене значения по умолчанию сохранённые настройки переходят на новое
-  const OLD_DEFAULT_MODELS = ["gemini-4-argon", "claude-sonnet-5-5"];
+  // Модели, которые раньше стояли по умолчанию: в сохранённых настройках их заменяет автовыбор
+  const OLD_DEFAULT_MODELS = ["gemini-4-argon", "gemini-4-neon", "gpt-6.2-astra", "grok-4.7", "claude-opus-5-5", "claude-sonnet-5-5"];
   const EFFORT = "high";
 
   const DEFAULTS = {
     provider: "gemini",
     keys: { gemini: "", openai: "", xai: "", anthropic: "" },
-    models: Object.fromEntries(PROVIDER_ORDER.map((p) => [p, PROVIDERS[p].model])),
+    models: { gemini: "", openai: "", xai: "", anthropic: "" },   // пусто = автовыбор лучшей
     systemPrompt: "",                         // пусто = исходная схема
   };
+
+  /* Самая сильная модель из списка сервиса.
+     Сравнение: старшая версия → ступень линейки (tiers, слева сильнее) → не preview → младшая версия. */
+  function modelScore(p, id) {
+    const meta = PROVIDERS[p];
+    const rest = id.replace(meta.family, "");
+    const v = (id.match(/(\d+)(?:[.-](\d+))?/) || [0, 0, 0]);
+    const tierIdx = meta.tiers.findIndex((t) => id.includes(t));
+    return [Number(v[1]) || 0, tierIdx < 0 ? -1 : meta.tiers.length - tierIdx, /preview/.test(id) ? 0 : 1, Number(v[2]) || 0, -id.length, rest];
+  }
+  function pickBest(p, ids) {
+    const meta = PROVIDERS[p];
+    const cands = [...new Set((ids || []).map((x) => String(x).replace(/^models\//, "")))]
+      .filter((id) => meta.family.test(id) && !meta.skip.test(id));
+    if (!cands.length) return "";
+    cands.sort((a, b) => {
+      const x = modelScore(p, a), y = modelScore(p, b);
+      for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return y[i] - x[i];
+      return 0;
+    });
+    return cands[0];
+  }
 
   function friendlyError(status, apiMessage) {
     const tail = apiMessage ? " Ответ сервиса: " + apiMessage : "";
@@ -334,7 +373,7 @@
   function buildRequest(cfg, title, opts) {
     const p = PROVIDERS[cfg.provider] ? cfg.provider : DEFAULTS.provider;
     const meta = PROVIDERS[p];
-    const model = (cfg.models[p] || "").trim() || meta.model;
+    const model = (cfg.model || "").trim() || (cfg.models[p] || "").trim() || meta.model;
     const key = cfg.keys[p] || "";
     const system = (cfg.systemPrompt || "").trim() || SYSTEM_PROMPT;
     const user = opts.probe ? "Ответь одним словом: готово" : userPrompt(title);
@@ -440,10 +479,10 @@
       if (s.keys && typeof s.keys[p] === "string") keys[p] = s.keys[p];
       // Свою модель переносим; прежние значения по умолчанию заменяем новыми
       const saved = s.models && typeof s.models[p] === "string" ? s.models[p].trim() : "";
-      if (saved && s.v >= 2 && !OLD_DEFAULT_MODELS.includes(saved)) models[p] = saved;
+      if (saved && s.v >= 2 && !OLD_DEFAULT_MODELS.includes(saved)) models[p] = saved;   // своя модель остаётся
     }
     return {
-      v: 3,
+      v: 4,
       provider: PROVIDERS[s.provider] ? s.provider : DEFAULTS.provider,
       keys, models,
       systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
@@ -451,7 +490,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -480,8 +519,57 @@
   const main = $("mainView");
 
   function activeKey() { return state.settings.keys[state.settings.provider] || ""; }
-  function activeModel() { return (state.settings.models[state.settings.provider] || "").trim() || PROVIDERS[state.settings.provider].model; }
-  function ready() { return Boolean(activeKey().trim() && activeModel().trim()); }
+  function customModel(p) { return (state.settings.models[p || state.settings.provider] || "").trim(); }
+  function cachedModel(p) {
+    const c = (store.get("lc.models", {}) || {})[p];
+    return c && c.model ? c : null;
+  }
+  // Что показать пользователю: своя модель, иначе выбранная автоматически, иначе «авто»
+  function activeModel() {
+    const p = state.settings.provider;
+    return customModel(p) || (cachedModel(p) && cachedModel(p).model) || "";
+  }
+  function ready() { return Boolean(activeKey().trim()); }
+
+  const MODELS_TTL = 24 * 60 * 60 * 1000;   // список моделей перепроверяем раз в сутки
+
+  async function fetchModelIds(p, key) {
+    const meta = PROVIDERS[p];
+    const headers = p === "anthropic"
+      ? { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }
+      : { authorization: "Bearer " + key };
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(meta.modelsUrl, { headers, signal: ctl.signal });
+      if (!r.ok) throw new Error(friendlyError(r.status, await readError(r)));
+      const j = await r.json();
+      return (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
+    } finally { clearTimeout(timer); }
+  }
+
+  /* Модель для запроса: своя из настроек → свежий автовыбор → запрос списка → запасная. */
+  async function resolveModel(p, opts) {
+    const custom = customModel(p);
+    if (custom) return { model: custom, how: "своя" };
+    const key = state.settings.keys[p] || "";
+    const tail = key.slice(-6);
+    const cached = cachedModel(p);
+    if (cached && cached.keyTail === tail && Date.now() - cached.at < MODELS_TTL && !(opts && opts.force)) return { model: cached.model, how: "авто" };
+    try {
+      const best = pickBest(p, await fetchModelIds(p, key));
+      if (best) {
+        const all = store.get("lc.models", {}) || {};
+        all[p] = { model: best, at: Date.now(), keyTail: tail };
+        store.set("lc.models", all);
+        return { model: best, how: "авто" };
+      }
+    } catch (e) {
+      if (opts && opts.strict) throw e;
+    }
+    if (cached && cached.keyTail === tail) return { model: cached.model, how: "авто" };
+    return { model: PROVIDERS[p].model, how: "запасная" };
+  }
   function busy() { return state.current && (state.current.status === "thinking" || state.current.status === "streaming"); }
 
   function saveSettings() { store.set("lc.settings", state.settings); renderPill(); }
@@ -510,7 +598,7 @@
   function renderPill() {
     const dot = $("modelDot");
     dot.className = "dot-live" + (busy() ? " spinning" : ready() ? "" : " off");
-    $("modelName").textContent = ready() ? activeModel() : (activeKey().trim() ? "Нет модели" : "Нет ключа");
+    $("modelName").textContent = ready() ? (activeModel() || PROVIDERS[state.settings.provider].label + " · авто") : "Нет ключа";
   }
 
   function renderBadge() {
@@ -653,11 +741,16 @@
         </div>`).join("");
   }
 
+  function modelNowText(p) {
+    if (customModel(p)) return `Своя модель. <button type="button" class="link-btn" data-act="reset-model">Вернуть автовыбор</button>`;
+    const c = cachedModel(p);
+    return c ? `Автовыбор: сейчас <b>${esc(c.model)}</b> — самая сильная из доступных по вашему ключу.` : "Автовыбор: самая сильная модель определится при проверке или первом разборе.";
+  }
+
   function viewSettings() {
     const s = state.settings;
     const p = s.provider;
     const meta = PROVIDERS[p];
-    const custom = s.models[p] && s.models[p] !== meta.model;
     return `<div class="section-head"><h2>Кто пишет разбор</h2><span>уровень рассуждения: high</span></div>
       <div class="card">
         <div class="form-group">
@@ -675,9 +768,9 @@
           <span class="form-label key-where">Где взять: <a href="${meta.keyUrl}" target="_blank" rel="noopener">${esc(meta.keyUrl.replace(/^https:\/\//, ""))}</a></span>
         </div>
         <div class="form-group">
-          <label class="form-label" for="setModel">Модель${custom ? "" : " (самая сильная для разбора)"}</label>
-          <input id="setModel" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(meta.model)}" value="${esc(s.models[p])}" />
-          ${custom ? `<button type="button" class="link-btn" data-act="reset-model">Вернуть ${esc(meta.model)}</button>` : ""}
+          <label class="form-label" for="setModel">Модель</label>
+          <input id="setModel" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Авто — лучшая доступная" value="${esc(s.models[p])}" />
+          <span class="form-label key-where" id="modelNow">${modelNowText(p)}</span>
         </div>
         <button type="button" class="btn-primary btn-wide" data-act="probe" id="probeBtn">Проверить подключение</button>
         <p class="note">Ключ каждого сервиса хранится только в этом браузере и уходит только этому сервису. В репозиторий на GitHub он не попадает. Глубокое рассуждение (high) делает разбор точнее, но ответ начинается не сразу: модель сначала думает.</p>
@@ -690,7 +783,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 19. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 20. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -747,7 +840,7 @@
     if (!ready()) { state.tab = "settings"; render(); toast(activeKey().trim() ? "Укажите модель" : "Сначала добавьте ключ API"); return; }
     if (busy()) return;
     const cfg = JSON.parse(JSON.stringify(state.settings));
-    const cur = { id: String(Date.now()), title, text: "", model: activeModel(), date: Date.now(), status: "thinking", error: "", truncated: false, fresh: true };
+    const cur = { id: String(Date.now()), title, text: "", model: activeModel() || PROVIDERS[cfg.provider].label, date: Date.now(), status: "thinking", error: "", truncated: false, fresh: true };
     state.current = cur;
     state.draft = "";
     state.tab = "analyze";
@@ -756,6 +849,12 @@
     render();
     window.scrollTo(0, 0);
     try {
+      const chosen = await resolveModel(cfg.provider);
+      cfg.model = chosen.model;
+      cur.model = chosen.model;
+      renderPill();
+      const st = $("statusLine");
+      if (st) st.innerHTML = statusLine(cur);
       const res = await analyze(cfg, title, (text) => {
         cur.text = text;
         if (cur.status !== "streaming") { cur.status = "streaming"; renderPill(); }
@@ -795,12 +894,19 @@
   function shareText(cur) { return cur.title + "\n\n" + cur.text.trim(); }
 
   async function probe() {
-    if (!ready()) { toast(activeKey().trim() ? "Укажите модель" : "Введите ключ API"); return; }
+    if (!ready()) { toast("Введите ключ API"); return; }
     const btn = $("probeBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Проверяю…"; }
     try {
-      await send(JSON.parse(JSON.stringify(state.settings)), "", { probe: true });
-      toast("Подключение работает");
+      const p = state.settings.provider;
+      const chosen = await resolveModel(p, { force: true, strict: !customModel(p) });
+      const cfg = JSON.parse(JSON.stringify(state.settings));
+      cfg.model = chosen.model;
+      await send(cfg, "", { probe: true });
+      toast("Подключение работает · " + chosen.model);
+      renderPill();
+      const now = $("modelNow");
+      if (now) now.innerHTML = modelNowText(p);
     } catch (e) {
       toast((e && e.message) || "Не удалось подключиться");
     }
@@ -851,7 +957,7 @@
       saveHistory(); render(); toast("Разбор удалён");
     }
     else if (act === "provider") { state.settings.provider = el.dataset.p; saveSettings(); render(); }
-    else if (act === "reset-model") { state.settings.models[state.settings.provider] = PROVIDERS[state.settings.provider].model; saveSettings(); render(); }
+    else if (act === "reset-model") { state.settings.models[state.settings.provider] = ""; saveSettings(); render(); }
     else if (act === "toggle-key") { state.showKey = !state.showKey; render(); }
     else if (act === "probe") { probe(); }
     else if (act === "reset-prompt") { state.settings.systemPrompt = ""; saveSettings(); const t = $("setPrompt"); if (t) t.value = SYSTEM_PROMPT; toast("Исходная схема возвращена"); }
@@ -896,7 +1002,7 @@
       }
     }
     else if (t.id === "setKey") { s.keys[s.provider] = t.value.trim(); saveSettings(); }
-    else if (t.id === "setModel") { s.models[s.provider] = t.value.trim(); saveSettings(); }
+    else if (t.id === "setModel") { s.models[s.provider] = t.value.trim(); saveSettings(); const now = $("modelNow"); if (now) now.innerHTML = modelNowText(s.provider); }
     else if (t.id === "setPrompt") { s.systemPrompt = t.value.trim() === SYSTEM_PROMPT.trim() ? "" : t.value; saveSettings(); }
   });
 

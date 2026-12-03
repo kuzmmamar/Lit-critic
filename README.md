@@ -8,14 +8,14 @@
 
 ## Что нужно для работы
 
-Разбор пишет языковая модель — на выбор один из четырёх сервисов, у каждого самая сильная модель и уровень рассуждения high:
+Разбор пишет языковая модель — на выбор один из четырёх сервисов. Модель выбирается сама: приложение спрашивает у сервиса, какие модели доступны по вашему ключу, и берёт самую сильную; уровень рассуждения — high.
 
-| Сервис | Модель | Где взять ключ |
-|---|---|---|
-| **Gemini** (по умолчанию) | `gemini-4-neon` | https://aistudio.google.com/apikey |
-| **ChatGPT** | `gpt-6.2-astra` | https://platform.openai.com/api-keys |
-| **Grok** | `grok-4.7` | https://console.x.ai |
-| **Claude** | `claude-opus-5-5` | https://platform.claude.com |
+| Сервис | Где взять ключ |
+|---|---|
+| **Gemini** (по умолчанию) | https://aistudio.google.com/apikey |
+| **ChatGPT** | https://platform.openai.com/api-keys |
+| **Grok** | https://console.x.ai |
+| **Claude** | https://platform.claude.com |
 
 Ключ вводится во вкладке «Настройки» и хранится только в браузере телефона. В репозиторий он не попадает. Подробности — в [docs/scheme.md](docs/scheme.md).
 

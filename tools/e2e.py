@@ -48,6 +48,11 @@ def main() -> None:
         page.on("console", lambda m: m.type == "error" and "status of 40" not in m.text and errors.append(m.text))  # 401 вызываем сами
 
         def fake_model(route):
+            if route.request.method == "GET" and route.request.url.endswith("/models"):
+                seen["models_auth"] = route.request.headers.get("authorization")
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({"object": "list", "data": [
+                    {"id": f"models/{m}"} for m in ["gemini-3.8-flash", "gemini-4-neon", "gemini-4-argon", "gemini-4-hydrogen", "gemini-3.1-flash-image"]]}))
+                return
             seen["body"] = json.loads(route.request.post_data)
             seen["headers"] = route.request.headers
             route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(ANSWER))
@@ -65,7 +70,7 @@ def main() -> None:
         page.get_by_role("button", name="Разобрать").click()
         expect(page.locator("#setKey")).to_be_visible()      # без ключа ведёт в настройки
         page.fill("#setKey", "test-key-not-real")
-        expect(page.locator("#modelName")).to_have_text("gemini-4-neon")   # по умолчанию Gemini
+        expect(page.locator("#modelName")).to_have_text("Gemini · авто")    # по умолчанию Gemini, модель выберется сама
         expect(page.locator(".seg-btn")).to_have_count(4)                    # Gemini, ChatGPT, Grok, Claude
         page.screenshot(path=str(SHOTS / "2-settings.png"))
 
@@ -73,7 +78,7 @@ def main() -> None:
         held = []
         hold = {"on": True}
         page.unroute(GEMINI)
-        page.route(GEMINI, lambda r: held.append(r) if hold["on"] else fake_model(r))
+        page.route(GEMINI, lambda r: held.append(r) if hold["on"] and r.request.method == "POST" else fake_model(r))
         page.locator(".tab-item[data-tab=analyze]").click()
         page.fill("#titleInput", "Пастернак Доктор Живаго")              # другой порядок, без тире
         page.get_by_role("button", name="Разобрать").click()
@@ -91,7 +96,9 @@ def main() -> None:
 
         assert "temperature" not in seen["body"]
         assert seen["body"]["reasoning_effort"] == "high"
-        assert seen["body"]["model"] == "gemini-4-neon"
+        assert seen["body"]["model"] == "gemini-4-argon", seen["body"]["model"]   # автовыбор: самая сильная из списка
+        assert seen["models_auth"] == "Bearer test-key-not-real"
+        expect(page.locator("#modelName")).to_have_text("gemini-4-argon")
         assert seen["body"]["messages"][0]["content"].startswith("Ты — ведущий литературный аналитик")
         assert '"Пастернак Доктор Живаго"' in seen["body"]["messages"][1]["content"]
         assert seen["headers"]["authorization"] == "Bearer test-key-not-real"
