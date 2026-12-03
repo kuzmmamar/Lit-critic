@@ -7,9 +7,10 @@ const app = require("../app.js");
 
 const fixture = fs.readFileSync(path.join(__dirname, "fixture-answer.md"), "utf8");
 
-test("ответ модели делится ровно на пять блоков по порядку", () => {
+test("ответ модели делится ровно на шесть блоков по порядку", () => {
   const p = app.parseAnalysis(fixture);
-  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6]);
+  assert.match(p.blocks[5].body, /Гамлет/);
   assert.strictEqual(p.intro, "");
   assert.match(p.blocks[0].body, /Живаго/);
   assert.match(p.blocks[4].body, /Юрятин/);
@@ -19,6 +20,15 @@ test("заголовки распознаются в разных оформле
   for (const h of ["## 2. ПСИХОЛОГИЧЕСКИЙ ПРОФИЛЬ ПРОТАГОНИСТА", "**2) Психологический профиль**", "2 — Психотип героя", "ПСИХОЛОГИЧЕСКИЙ ПРОФИЛЬ ПРОТАГОНИСТА"]) {
     assert.strictEqual(app.headerOf(h, 2), 2, h);
   }
+});
+
+test("шестой блок узнаётся в разных оформлениях, седьмого нет", () => {
+  assert.strictEqual(app.headerOf("## 6. СТРУКТУРНЫЙ ДВОЙНИК (СКРЫТЫЙ КАРКАС)", 6), 6);
+  assert.strictEqual(app.headerOf("**6) Структурный двойник**", 6), 6);
+  assert.strictEqual(app.headerOf("СКРЫТЫЙ КАРКАС", 6), 6);
+  assert.strictEqual(app.headerOf("7. Что-то ещё", 7), null);
+  assert.strictEqual(app.BLOCKS.length, 6);
+  assert.match(app.SYSTEM_PROMPT, /6\. СТРУКТУРНЫЙ ДВОЙНИК/);
 });
 
 test("пункт списка с цифрой внутри блока не становится заголовком", () => {
@@ -96,7 +106,7 @@ test("ввод идёт в запрос как есть: любой порядо
   const p = app.userPrompt("Пастернак Доктор Живаго");
   assert.match(p, /"Пастернак Доктор Живаго"/);
   assert.match(p, /в любом порядке/);
-  assert.match(p, /Строго следуй пяти обязательным блокам/);
+  assert.match(p, /Строго следуй шести обязательным блокам/);
 });
 
 test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {

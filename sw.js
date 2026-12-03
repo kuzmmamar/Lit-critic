@@ -1,6 +1,6 @@
 /* Сеть первой: свежая версия с GitHub Pages, а без интернета — сохранённая копия.
    Запросы к API моделей (POST и чужие адреса) не трогаем. */
-const CACHE = "lit-critic-v5";
+const CACHE = "lit-critic-v6";
 const SHELL = ["./", "index.html", "tokens.css", "styles.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
