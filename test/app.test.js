@@ -135,6 +135,17 @@ test("у маски гуру есть закрытые веки и открыт�
   assert.match(app.MASK_SVG, /class="ln mouth"/);
 });
 
+test("Gemini по умолчанию — gemini-4-neon; старые настройки переходят на неё, своя модель сохраняется", () => {
+  assert.strictEqual(app.PROVIDERS.gemini.model, "gemini-4-neon");
+  assert.strictEqual(app.buildRequest(cfgFor("gemini"), "Идиот", {}).body.reasoning_effort, "high");
+  const old = app.settingsFrom({ v: 2, provider: "gemini", keys: { gemini: "k" }, models: { gemini: "gemini-4-argon", openai: "gpt-6.2-astra" } });
+  assert.strictEqual(old.models.gemini, "gemini-4-neon");
+  assert.strictEqual(old.keys.gemini, "k", "ключ не теряется");
+  const custom = app.settingsFrom({ v: 2, models: { gemini: "gemini-3.8-flash" } });
+  assert.strictEqual(custom.models.gemini, "gemini-3.8-flash");
+  assert.strictEqual(app.settingsFrom({}).provider, "gemini");
+});
+
 test("своя модель из настроек уходит в запрос", () => {
   const cfg = cfgFor("openai");
   cfg.models.openai = "gpt-6.2-sol";

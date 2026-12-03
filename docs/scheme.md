@@ -16,7 +16,7 @@
 
 | Сервис | Модель по умолчанию | Как задан уровень high | Источник |
 |---|---|---|---|
-| Gemini (по умолчанию) | `gemini-4-argon` | `reasoning_effort: "high"` | https://ai.google.dev/gemini-api/docs/models, https://ai.google.dev/gemini-api/docs/openai |
+| Gemini (по умолчанию) | `gemini-4-neon` | `reasoning_effort: "high"` | https://blog.google/intl/en-in/products/introducing-gemini-4-neon/, https://ai.google.dev/gemini-api/docs/openai |
 | ChatGPT | `gpt-6.2-astra` | `reasoning_effort: "high"` | https://developers.openai.com/api/docs/changelog |
 | Grok | `grok-4.7` | `reasoning_effort: "high"` | https://docs.x.ai/guides/reasoning |
 | Claude | `claude-opus-5-5` | `output_config.effort: "high"` | https://platform.claude.com/docs/en/build-with-claude/effort |

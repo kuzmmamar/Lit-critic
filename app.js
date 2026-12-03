@@ -275,7 +275,7 @@
      Модели и параметры сверены с документацией сервисов 3.12.2026 (см. docs/tech.md). */
   const PROVIDERS = {
     gemini: {
-      label: "Gemini", vendor: "Google", model: "gemini-4-argon",
+      label: "Gemini", vendor: "Google", model: "gemini-4-neon",
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
       keyHint: "AIza…", keyUrl: "https://aistudio.google.com/apikey",
     },
@@ -296,6 +296,8 @@
     },
   };
   const PROVIDER_ORDER = ["gemini", "openai", "xai", "anthropic"];
+  // Прежние модели по умолчанию: при смене значения по умолчанию сохранённые настройки переходят на новое
+  const OLD_DEFAULT_MODELS = ["gemini-4-argon", "claude-sonnet-5-5"];
   const EFFORT = "high";
 
   const DEFAULTS = {
@@ -429,8 +431,27 @@
     return { truncated };
   }
 
+  /* Сохранённые настройки → текущий формат (чистая функция, проверяется тестом) */
+  function settingsFrom(s) {
+    s = s || {};
+    const keys = Object.assign({}, DEFAULTS.keys);
+    const models = Object.assign({}, DEFAULTS.models);
+    for (const p of PROVIDER_ORDER) {
+      if (s.keys && typeof s.keys[p] === "string") keys[p] = s.keys[p];
+      // Свою модель переносим; прежние значения по умолчанию заменяем новыми
+      const saved = s.models && typeof s.models[p] === "string" ? s.models[p].trim() : "";
+      if (saved && s.v >= 2 && !OLD_DEFAULT_MODELS.includes(saved)) models[p] = saved;
+    }
+    return {
+      v: 3,
+      provider: PROVIDERS[s.provider] ? s.provider : DEFAULTS.provider,
+      keys, models,
+      systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
+    };
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -442,20 +463,7 @@
   };
 
   function loadSettings() {
-    const s = store.get("lc.settings", {}) || {};
-    const keys = Object.assign({}, DEFAULTS.keys);
-    const models = Object.assign({}, DEFAULTS.models);
-    for (const p of PROVIDER_ORDER) {
-      if (s.keys && typeof s.keys[p] === "string") keys[p] = s.keys[p];
-      // Модель из прошлой версии с другим значением по умолчанию не переносим
-      if (s.v === 2 && s.models && typeof s.models[p] === "string" && s.models[p].trim()) models[p] = s.models[p];
-    }
-    return {
-      v: 2,
-      provider: PROVIDERS[s.provider] ? s.provider : DEFAULTS.provider,
-      keys, models,
-      systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
-    };
+    return settingsFrom(store.get("lc.settings", {}) || {});
   }
 
   const state = {
@@ -682,7 +690,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 18. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 19. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {

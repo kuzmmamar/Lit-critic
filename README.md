@@ -12,7 +12,7 @@
 
 | Сервис | Модель | Где взять ключ |
 |---|---|---|
-| **Gemini** (по умолчанию) | `gemini-4-argon` | https://aistudio.google.com/apikey |
+| **Gemini** (по умолчанию) | `gemini-4-neon` | https://aistudio.google.com/apikey |
 | **ChatGPT** | `gpt-6.2-astra` | https://platform.openai.com/api-keys |
 | **Grok** | `grok-4.7` | https://console.x.ai |
 | **Claude** | `claude-opus-5-5` | https://platform.claude.com |

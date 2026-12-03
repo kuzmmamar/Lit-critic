@@ -65,7 +65,7 @@ def main() -> None:
         page.get_by_role("button", name="Разобрать").click()
         expect(page.locator("#setKey")).to_be_visible()      # без ключа ведёт в настройки
         page.fill("#setKey", "test-key-not-real")
-        expect(page.locator("#modelName")).to_have_text("gemini-4-argon")   # по умолчанию Gemini
+        expect(page.locator("#modelName")).to_have_text("gemini-4-neon")   # по умолчанию Gemini
         expect(page.locator(".seg-btn")).to_have_count(4)                    # Gemini, ChatGPT, Grok, Claude
         page.screenshot(path=str(SHOTS / "2-settings.png"))
 
@@ -91,7 +91,7 @@ def main() -> None:
 
         assert "temperature" not in seen["body"]
         assert seen["body"]["reasoning_effort"] == "high"
-        assert seen["body"]["model"] == "gemini-4-argon"
+        assert seen["body"]["model"] == "gemini-4-neon"
         assert seen["body"]["messages"][0]["content"].startswith("Ты — ведущий литературный аналитик")
         assert '"Пастернак Доктор Живаго"' in seen["body"]["messages"][1]["content"]
         assert seen["headers"]["authorization"] == "Bearer test-key-not-real"
