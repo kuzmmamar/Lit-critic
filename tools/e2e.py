@@ -4,7 +4,7 @@
 Запуск из корня проекта:  python3 tools/e2e.py [папка_для_снимков]
 Нужны: Python-пакет playwright и Chrome/Chromium (путь — в переменной CHROME, иначе ищется сам).
 Сценарий: открыть приложение → увидеть просьбу о ключе → ввести ключ Gemini → разобрать «Пастернак Доктор Живаго»
-→ получить 6 блоков → свернуть/раскрыть блок → найти разбор в истории → удалить его.
+→ получить 7 блоков → свернуть/раскрыть блок → найти разбор в истории → удалить его.
 """
 import functools, http.server, json, os, shutil, sys, threading
 from pathlib import Path
@@ -56,7 +56,7 @@ def main() -> None:
         page.goto(url)
 
         expect(page.get_by_text("Нужен ключ API")).to_be_visible()
-        expect(page.locator(".scheme-row")).to_have_count(6)
+        expect(page.locator(".scheme-row")).to_have_count(7)
         page.screenshot(path=str(SHOTS / "1-start.png"))
 
         page.get_by_role("button", name="Разобрать").click()
@@ -72,7 +72,7 @@ def main() -> None:
         page.locator(".tab-item[data-tab=analyze]").click()
         page.fill("#titleInput", "Пастернак Доктор Живаго")              # другой порядок, без тире
         page.get_by_role("button", name="Разобрать").click()
-        expect(page.locator(".block-card")).to_have_count(6)
+        expect(page.locator(".block-card")).to_have_count(7)
         expect(page.get_by_role("button", name="Скопировать")).to_be_visible()
         expect(page.locator("#block-5 table")).to_be_visible()
         page.screenshot(path=str(SHOTS / "3-result.png"))
