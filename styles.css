@@ -106,6 +106,11 @@ textarea.input-field { min-height: 190px; resize: vertical; font-size: 13px; lin
 }
 .seg-btn { background: transparent; color: var(--muted); border: none; border-radius: 9px; padding: 8px 4px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .seg-btn.active { background: var(--gold-soft); color: var(--gold); }
+.status-seg.four { grid-template-columns: repeat(4, 1fr); }
+.seg-dot { display: inline-block; width: 5px; height: 5px; margin-left: 4px; vertical-align: middle; border-radius: 50%; background: var(--green); }
+.key-where { display: block; margin-top: 6px; }
+.key-where a { color: var(--gold); }
+.link-btn { margin-top: 6px; padding: 0; background: none; border: none; color: var(--gold); font: 600 var(--fs-small) var(--font); cursor: pointer; }
 
 .banner {
   width: 100%; margin: 0 0 11px; padding: 12px 14px; border-radius: 15px; text-align: left;
@@ -190,9 +195,6 @@ textarea.input-field { min-height: 190px; resize: vertical; font-size: 13px; lin
 .key-row { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
 .key-row .input-field { margin-top: 0; }
 .key-row .btn-ghost { flex-shrink: 0; }
-.range-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.range-row input[type="range"] { flex: 1; accent-color: var(--gold); }
-.range-val { min-width: 34px; text-align: right; font-size: 15px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
 details.prompt-card summary { cursor: pointer; font-size: 14px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; }
 details.prompt-card summary::-webkit-details-marker { display: none; }
 details.prompt-card summary::after { content: "Показать"; font-size: var(--fs-small); font-weight: 600; color: var(--gold); }

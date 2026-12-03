@@ -50,26 +50,69 @@ test("списки, вложенные пункты и таблица превр
   assert.ok(!five.includes("|---"), "строка-разделитель таблицы не попадает в текст");
 });
 
-test("запрос к Claude собран по схеме: системная инструкция, шаблон, температура", () => {
+function cfgFor(provider) {
   const cfg = JSON.parse(JSON.stringify(app.DEFAULTS));
-  cfg.keys.anthropic = "test-key";
-  const r = app.buildRequest(cfg, "Борис Пастернак — Доктор Живаго", { withTemp: true });
+  cfg.provider = provider;
+  cfg.keys[provider] = "test-key";
+  return cfg;
+}
+
+test("по умолчанию разбор пишет Gemini, у всех четырёх сервисов есть модель", () => {
+  assert.strictEqual(app.DEFAULTS.provider, "gemini");
+  assert.deepStrictEqual(app.PROVIDER_ORDER, ["gemini", "openai", "xai", "anthropic"]);
+  for (const p of app.PROVIDER_ORDER) assert.ok(app.DEFAULTS.models[p], p);
+});
+
+test("Gemini, ChatGPT и Grok: chat/completions, уровень рассуждения high, без temperature", () => {
+  const urls = {
+    gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    openai: "https://api.openai.com/v1/chat/completions",
+    xai: "https://api.x.ai/v1/chat/completions",
+  };
+  for (const p of ["gemini", "openai", "xai"]) {
+    const r = app.buildRequest(cfgFor(p), "Доктор Живаго Пастернак", {});
+    assert.strictEqual(r.url, urls[p], p);
+    assert.strictEqual(r.body.reasoning_effort, "high", p);
+    assert.ok(!("temperature" in r.body), p);
+    assert.strictEqual(r.body.model, app.PROVIDERS[p].model, p);
+    assert.strictEqual(r.body.messages[0].role, "system", p);
+    assert.strictEqual(r.body.messages[0].content, app.SYSTEM_PROMPT, p);
+    assert.strictEqual(r.body.stream, true, p);
+    assert.strictEqual(r.headers.authorization, "Bearer test-key", p);
+  }
+});
+
+test("Claude: Messages API, effort high, большой лимит под размышление", () => {
+  const r = app.buildRequest(cfgFor("anthropic"), "Тихий Дон", {});
   assert.strictEqual(r.url, "https://api.anthropic.com/v1/messages");
+  assert.deepStrictEqual(r.body.output_config, { effort: "high" });
+  assert.ok(r.body.max_tokens >= 32000);
   assert.strictEqual(r.body.system, app.SYSTEM_PROMPT);
-  assert.strictEqual(r.body.temperature, 0.4);
-  assert.strictEqual(r.body.stream, true);
-  assert.match(r.body.messages[0].content, /"Борис Пастернак — Доктор Живаго"/);
-  assert.match(r.body.messages[0].content, /Строго следуй пяти обязательным блокам/);
+  assert.ok(!("temperature" in r.body));
   assert.strictEqual(r.headers["x-api-key"], "test-key");
 });
 
-test("OpenAI-совместимый сервис получает системную инструкцию первым сообщением", () => {
-  const cfg = JSON.parse(JSON.stringify(app.DEFAULTS));
-  cfg.provider = "compat"; cfg.keys.compat = "k"; cfg.models.compat = "m"; cfg.baseUrl = "https://example.test/v1/";
-  const r = app.buildRequest(cfg, "X — Y", { withTemp: false });
-  assert.strictEqual(r.url, "https://example.test/v1/chat/completions");
-  assert.strictEqual(r.body.messages[0].role, "system");
-  assert.ok(!("temperature" in r.body));
+test("ввод идёт в запрос как есть: любой порядок, без тире", () => {
+  const p = app.userPrompt("Пастернак Доктор Живаго");
+  assert.match(p, /"Пастернак Доктор Живаго"/);
+  assert.match(p, /в любом порядке/);
+  assert.match(p, /Строго следуй пяти обязательным блокам/);
+});
+
+test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {
+  const gemini = new Response(JSON.stringify([{ error: { code: 400, message: "Please pass a valid API key" } }]), { status: 400 });
+  const msg = await app.readError(gemini);
+  assert.strictEqual(msg, "Please pass a valid API key");
+  assert.match(app.friendlyError(400, msg), /^Ключ не принят/);
+  assert.match(app.friendlyError(400, "Incorrect API key provided"), /^Ключ не принят/);   // Grok
+  assert.match(app.friendlyError(401, "invalid x-api-key"), /^Ключ не принят/);           // Claude
+  assert.match(app.friendlyError(400, "max_tokens too large"), /^Запрос не прошёл/);
+});
+
+test("своя модель из настроек уходит в запрос", () => {
+  const cfg = cfgFor("openai");
+  cfg.models.openai = "gpt-6.2-sol";
+  assert.strictEqual(app.buildRequest(cfg, "X", {}).body.model, "gpt-6.2-sol");
 });
 
 test("схема в коде совпадает с документом docs/scheme.md", () => {

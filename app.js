@@ -48,6 +48,8 @@
     return `Сделай глубокий психологический, архетипический и топографический разбор романа:
 "${title}"
 
+Строка выше введена как есть: автор и название могут стоять в любом порядке, без тире и кавычек, а автор может быть не указан. Сам определи, о каком произведении речь. Если вариантов несколько, разбери самое известное.
+
 Строго следуй пяти обязательным блокам из системной инструкции. Дай предельно конкретные адреса и реальные географические прототипы ключевых сцен.`;
   }
 
@@ -70,10 +72,10 @@
   ];
 
   const EXAMPLES = [
-    "Борис Пастернак — Доктор Живаго",
-    "Михаил Шолохов — Тихий Дон",
-    "Фёдор Достоевский — Идиот",
-    "Михаил Булгаков — Белая гвардия",
+    "Доктор Живаго Пастернак",
+    "Шолохов Тихий Дон",
+    "Идиот",
+    "Белая гвардия Булгаков",
   ];
 
 
@@ -238,19 +240,45 @@
 
   /* ================= Обращение к модели ================= */
 
+  /* Четыре сервиса. У каждого — самая сильная модель для разбора и уровень рассуждения high.
+     Модели и параметры сверены с документацией сервисов 3.12.2026 (см. docs/tech.md). */
+  const PROVIDERS = {
+    gemini: {
+      label: "Gemini", vendor: "Google", model: "gemini-4-argon",
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      keyHint: "AIza…", keyUrl: "https://aistudio.google.com/apikey",
+    },
+    openai: {
+      label: "ChatGPT", vendor: "OpenAI", model: "gpt-6.2-astra",
+      url: "https://api.openai.com/v1/chat/completions",
+      keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys",
+    },
+    xai: {
+      label: "Grok", vendor: "xAI", model: "grok-4.7",
+      url: "https://api.x.ai/v1/chat/completions",
+      keyHint: "xai-…", keyUrl: "https://console.x.ai",
+    },
+    anthropic: {
+      label: "Claude", vendor: "Anthropic", model: "claude-opus-5-5",
+      url: "https://api.anthropic.com/v1/messages",
+      keyHint: "sk-ant-…", keyUrl: "https://platform.claude.com",
+    },
+  };
+  const PROVIDER_ORDER = ["gemini", "openai", "xai", "anthropic"];
+  const EFFORT = "high";
+
   const DEFAULTS = {
-    provider: "anthropic",                    // anthropic | compat
-    keys: { anthropic: "", compat: "" },
-    models: { anthropic: "claude-sonnet-5-5", compat: "" },
-    baseUrl: "https://api.openai.com/v1",
-    temperature: 0.4,
+    provider: "gemini",
+    keys: { gemini: "", openai: "", xai: "", anthropic: "" },
+    models: Object.fromEntries(PROVIDER_ORDER.map((p) => [p, PROVIDERS[p].model])),
     systemPrompt: "",                         // пусто = исходная схема
   };
 
   function friendlyError(status, apiMessage) {
     const tail = apiMessage ? " Ответ сервиса: " + apiMessage : "";
-    if (status === 401 || status === 403) return "Ключ не принят. Проверьте ключ в настройках." + tail;
-    if (status === 404) return "Модель или адрес не найдены. Проверьте название модели и адрес API в настройках." + tail;
+    // Gemini и Grok на неверный ключ отвечают 400, поэтому смотрим и на текст ответа
+    if (status === 401 || status === 403 || /api.?key/i.test(apiMessage || "")) return "Ключ не принят. Проверьте ключ в настройках." + tail;
+    if (status === 404) return "Модель не найдена. Проверьте название модели в настройках." + tail;
     if (status === 429) return "Сервис ограничил запросы или на счёте закончились средства. Подождите минуту и повторите." + tail;
     if (status >= 500) return "Сервис модели сейчас недоступен. Повторите через минуту." + tail;
     return "Запрос не прошёл (код " + status + ")." + tail;
@@ -261,7 +289,8 @@
     try {
       const t = await resp.text();
       try {
-        const j = JSON.parse(t);
+        let j = JSON.parse(t);
+        if (Array.isArray(j)) j = j[0] || {};          // Gemini присылает ошибку внутри массива
         msg = (j.error && (j.error.message || j.error)) || j.message || "";
         if (typeof msg !== "string") msg = JSON.stringify(msg);
       } catch (e) { msg = t.slice(0, 300); }
@@ -270,58 +299,55 @@
   }
 
   function buildRequest(cfg, title, opts) {
+    const p = PROVIDERS[cfg.provider] ? cfg.provider : DEFAULTS.provider;
+    const meta = PROVIDERS[p];
+    const model = (cfg.models[p] || "").trim() || meta.model;
+    const key = cfg.keys[p] || "";
     const system = (cfg.systemPrompt || "").trim() || SYSTEM_PROMPT;
     const user = opts.probe ? "Ответь одним словом: готово" : userPrompt(title);
     const stream = !opts.probe;
-    if (cfg.provider === "anthropic") {
+    if (p === "anthropic") {
       const body = {
-        model: cfg.models.anthropic,
-        max_tokens: opts.probe ? 64 : 16000,
+        model,
+        max_tokens: opts.probe ? 2048 : 64000,   // с запасом: размышление тоже входит в лимит
         messages: [{ role: "user", content: user }],
         stream,
+        output_config: { effort: EFFORT },
       };
       if (!opts.probe) body.system = system;
-      if (opts.withTemp) body.temperature = cfg.temperature;
       return {
-        url: "https://api.anthropic.com/v1/messages",
+        url: meta.url,
         headers: {
           "content-type": "application/json",
-          "x-api-key": cfg.keys.anthropic,
+          "x-api-key": key,
           "anthropic-version": "2023-06-01",
           "anthropic-dangerous-direct-browser-access": "true",
         },
         body,
       };
     }
-    let base = (cfg.baseUrl || "").trim().replace(/\/+$/, "");
-    const url = /\/chat\/completions$/.test(base) ? base : base + "/chat/completions";
+    // Gemini, ChatGPT и Grok — через совместимый с OpenAI метод chat/completions.
+    // Температуру не передаём: у моделей с рассуждением она не поддерживается или игнорируется.
     const body = {
-      model: cfg.models.compat,
+      model,
       messages: opts.probe ? [{ role: "user", content: user }] : [{ role: "system", content: system }, { role: "user", content: user }],
       stream,
+      reasoning_effort: EFFORT,
     };
-    if (opts.withTemp) body.temperature = cfg.temperature;
-    return { url, headers: { "content-type": "application/json", authorization: "Bearer " + cfg.keys.compat }, body };
+    return { url: meta.url, headers: { "content-type": "application/json", authorization: "Bearer " + key }, body };
   }
 
   async function send(cfg, title, opts, signal) {
-    let withTemp = !opts.probe;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const req = buildRequest(cfg, title, { probe: opts.probe, withTemp });
-      let resp;
-      try {
-        resp = await fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(req.body), signal });
-      } catch (e) {
-        if (e && e.name === "AbortError") throw e;
-        throw new Error("Нет связи с сервисом модели. Проверьте интернет и VPN, затем адрес API в настройках.");
-      }
-      if (resp.ok) return resp;
-      const msg = await readError(resp);
-      // Некоторые модели не принимают temperature: повторяем один раз без неё
-      if (resp.status === 400 && withTemp && /temperature/i.test(msg)) { withTemp = false; continue; }
-      throw new Error(friendlyError(resp.status, msg));
+    const req = buildRequest(cfg, title, opts);
+    let resp;
+    try {
+      resp = await fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(req.body), signal });
+    } catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      throw new Error("Нет связи с " + PROVIDERS[cfg.provider].label + ". Проверьте интернет и VPN или выберите другой сервис в настройках.");
     }
-    throw new Error("Запрос не прошёл.");
+    if (resp.ok) return resp;
+    throw new Error(friendlyError(resp.status, await readError(resp)));
   }
 
   async function* sseData(resp) {
@@ -373,7 +399,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { parseAnalysis, renderBody, buildRequest, headerOf, BLOCKS, DEFAULTS, SYSTEM_PROMPT, userPrompt };
+    module.exports = { parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -386,12 +412,17 @@
 
   function loadSettings() {
     const s = store.get("lc.settings", {}) || {};
+    const keys = Object.assign({}, DEFAULTS.keys);
+    const models = Object.assign({}, DEFAULTS.models);
+    for (const p of PROVIDER_ORDER) {
+      if (s.keys && typeof s.keys[p] === "string") keys[p] = s.keys[p];
+      // Модель из прошлой версии с другим значением по умолчанию не переносим
+      if (s.v === 2 && s.models && typeof s.models[p] === "string" && s.models[p].trim()) models[p] = s.models[p];
+    }
     return {
-      provider: s.provider === "compat" ? "compat" : "anthropic",
-      keys: Object.assign({}, DEFAULTS.keys, s.keys),
-      models: Object.assign({}, DEFAULTS.models, s.models),
-      baseUrl: typeof s.baseUrl === "string" && s.baseUrl ? s.baseUrl : DEFAULTS.baseUrl,
-      temperature: typeof s.temperature === "number" ? s.temperature : DEFAULTS.temperature,
+      v: 2,
+      provider: PROVIDERS[s.provider] ? s.provider : DEFAULTS.provider,
+      keys, models,
       systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
     };
   }
@@ -410,7 +441,7 @@
   const main = $("mainView");
 
   function activeKey() { return state.settings.keys[state.settings.provider] || ""; }
-  function activeModel() { return state.settings.models[state.settings.provider] || ""; }
+  function activeModel() { return (state.settings.models[state.settings.provider] || "").trim() || PROVIDERS[state.settings.provider].model; }
   function ready() { return Boolean(activeKey().trim() && activeModel().trim()); }
   function busy() { return state.current && (state.current.status === "thinking" || state.current.status === "streaming"); }
 
@@ -473,8 +504,8 @@
         <div class="mask-wrap" data-act="focus-title">
           ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
         </div>
-        <label class="form-label stage-label" for="titleInput">Автор и название</label>
-        <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Борис Пастернак — Доктор Живаго">${esc(state.draft)}</textarea>
+        <label class="form-label stage-label" for="titleInput">Название и автор — в любом порядке</label>
+        <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Доктор Живаго Пастернак">${esc(state.draft)}</textarea>
         <button type="submit" class="btn-primary stage-go">Разобрать</button>
       </form>
       <div class="examples">
@@ -579,40 +610,31 @@
   function viewSettings() {
     const s = state.settings;
     const p = s.provider;
-    const compat = p === "compat";
-    return `<div class="section-head"><h2>Модель</h2><span>кто пишет разбор</span></div>
+    const meta = PROVIDERS[p];
+    const custom = s.models[p] && s.models[p] !== meta.model;
+    return `<div class="section-head"><h2>Кто пишет разбор</h2><span>уровень рассуждения: high</span></div>
       <div class="card">
         <div class="form-group">
           <span class="form-label">Сервис</span>
-          <div class="status-seg" role="group" aria-label="Сервис">
-            <button type="button" class="seg-btn${!compat ? " active" : ""}" data-act="provider" data-p="anthropic">Anthropic (Claude)</button>
-            <button type="button" class="seg-btn${compat ? " active" : ""}" data-act="provider" data-p="compat">OpenAI-совместимый</button>
+          <div class="status-seg four" role="group" aria-label="Сервис">
+            ${PROVIDER_ORDER.map((id) => `<button type="button" class="seg-btn${id === p ? " active" : ""}" data-act="provider" data-p="${id}" aria-pressed="${id === p}">${PROVIDERS[id].label}${s.keys[id] ? '<span class="seg-dot" aria-label="ключ есть"></span>' : ""}</button>`).join("")}
           </div>
         </div>
-        ${compat ? `<div class="form-group">
-          <label class="form-label" for="setBase">Адрес API</label>
-          <input id="setBase" class="input-field" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://api.openai.com/v1" value="${esc(s.baseUrl)}" />
-        </div>` : ""}
         <div class="form-group">
-          <label class="form-label" for="setKey">Ключ API</label>
+          <label class="form-label" for="setKey">Ключ API ${esc(meta.vendor)}</label>
           <div class="key-row">
-            <input id="setKey" class="input-field" type="${state.showKey ? "text" : "password"}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${compat ? "sk-…" : "sk-ant-…"}" value="${esc(s.keys[p])}" />
+            <input id="setKey" class="input-field" type="${state.showKey ? "text" : "password"}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${esc(meta.keyHint)}" value="${esc(s.keys[p])}" />
             <button type="button" class="btn-ghost" data-act="toggle-key">${state.showKey ? "Скрыть" : "Показать"}</button>
           </div>
+          <span class="form-label key-where">Где взять: <a href="${meta.keyUrl}" target="_blank" rel="noopener">${esc(meta.keyUrl.replace(/^https:\/\//, ""))}</a></span>
         </div>
         <div class="form-group">
-          <label class="form-label" for="setModel">Модель</label>
-          <input id="setModel" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${compat ? "название модели у вашего сервиса" : "claude-sonnet-5-5"}" value="${esc(s.models[p])}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="setTemp">Температура: ниже — строже, выше — свободнее</label>
-          <div class="range-row">
-            <input id="setTemp" type="range" min="0" max="1" step="0.05" value="${s.temperature}" />
-            <span class="range-val" id="tempVal">${Number(s.temperature).toFixed(2)}</span>
-          </div>
+          <label class="form-label" for="setModel">Модель${custom ? "" : " (самая сильная для разбора)"}</label>
+          <input id="setModel" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(meta.model)}" value="${esc(s.models[p])}" />
+          ${custom ? `<button type="button" class="link-btn" data-act="reset-model">Вернуть ${esc(meta.model)}</button>` : ""}
         </div>
         <button type="button" class="btn-primary btn-wide" data-act="probe" id="probeBtn">Проверить подключение</button>
-        <p class="note">Ключ хранится только в этом браузере и уходит только на адрес выбранного сервиса. В репозиторий на GitHub он не попадает.</p>
+        <p class="note">Ключ каждого сервиса хранится только в этом браузере и уходит только этому сервису. В репозиторий на GitHub он не попадает. Глубокое рассуждение (high) делает разбор точнее, но ответ начинается не сразу: модель сначала думает.</p>
       </div>
       <details class="card prompt-card">
         <summary>Схема разбора</summary>
@@ -622,7 +644,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 4. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 5. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -668,8 +690,8 @@
 
   async function startAnalysis(title) {
     title = String(title || "").trim().replace(/\s+/g, " ");
-    if (!title) { toast("Введите автора и название"); return; }
-    if (title.length > 200) { toast("Слишком длинно: оставьте автора и название"); return; }
+    if (!title) { toast("Напишите название или автора и название"); return; }
+    if (title.length > 200) { toast("Слишком длинно: оставьте название и автора"); return; }
     if (!ready()) { state.tab = "settings"; render(); toast(activeKey().trim() ? "Укажите модель" : "Сначала добавьте ключ API"); return; }
     if (busy()) return;
     const cfg = JSON.parse(JSON.stringify(state.settings));
@@ -776,6 +798,7 @@
       saveHistory(); render(); toast("Разбор удалён");
     }
     else if (act === "provider") { state.settings.provider = el.dataset.p; saveSettings(); render(); }
+    else if (act === "reset-model") { state.settings.models[state.settings.provider] = PROVIDERS[state.settings.provider].model; saveSettings(); render(); }
     else if (act === "toggle-key") { state.showKey = !state.showKey; render(); }
     else if (act === "probe") { probe(); }
     else if (act === "reset-prompt") { state.settings.systemPrompt = ""; saveSettings(); const t = $("setPrompt"); if (t) t.value = SYSTEM_PROMPT; toast("Исходная схема возвращена"); }
@@ -821,8 +844,6 @@
     }
     else if (t.id === "setKey") { s.keys[s.provider] = t.value.trim(); saveSettings(); }
     else if (t.id === "setModel") { s.models[s.provider] = t.value.trim(); saveSettings(); }
-    else if (t.id === "setBase") { s.baseUrl = t.value.trim(); saveSettings(); }
-    else if (t.id === "setTemp") { s.temperature = Number(t.value); $("tempVal").textContent = s.temperature.toFixed(2); saveSettings(); }
     else if (t.id === "setPrompt") { s.systemPrompt = t.value.trim() === SYSTEM_PROMPT.trim() ? "" : t.value; saveSettings(); }
   });
 

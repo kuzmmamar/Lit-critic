@@ -3,7 +3,7 @@
 
 Запуск из корня проекта:  python3 tools/e2e.py [папка_для_снимков]
 Нужны: Python-пакет playwright и Chrome/Chromium (путь — в переменной CHROME, иначе ищется сам).
-Сценарий: открыть приложение → увидеть просьбу о ключе → ввести ключ → разобрать «Доктор Живаго»
+Сценарий: открыть приложение → увидеть просьбу о ключе → ввести ключ Gemini → разобрать «Пастернак Доктор Живаго»
 → получить 5 блоков → свернуть/раскрыть блок → найти разбор в истории → удалить его.
 """
 import functools, http.server, json, os, shutil, sys, threading
@@ -14,17 +14,15 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "test" / "screens"
 SHOTS.mkdir(parents=True, exist_ok=True)
 ANSWER = (ROOT / "test" / "fixture-answer.md").read_text(encoding="utf-8")
+GEMINI = "https://generativelanguage.googleapis.com/**"
 
 
 def sse_body(text: str) -> str:
-    events = [{"type": "message_start", "message": {"id": "msg_test", "role": "assistant", "content": []}},
-              {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}]
-    for i in range(0, len(text), 60):
-        events.append({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text[i:i + 60]}})
-    events += [{"type": "content_block_stop", "index": 0},
-               {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
-               {"type": "message_stop"}]
-    return "".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events)
+    """Потоковый ответ в формате chat/completions (так отвечают Gemini, ChatGPT и Grok)."""
+    chunks = [{"choices": [{"index": 0, "delta": {"content": text[i:i + 60]}, "finish_reason": None}]}
+              for i in range(0, len(text), 60)]
+    chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    return "".join(f"data: {json.dumps(c, ensure_ascii=False)}\n\n" for c in chunks) + "data: [DONE]\n\n"
 
 
 def serve() -> str:
@@ -47,14 +45,14 @@ def main() -> None:
         browser = p.chromium.launch(executable_path=chrome())
         page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme="dark")
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("console", lambda m: m.type == "error" and "status of 401" not in m.text and errors.append(m.text))  # 401 вызываем сами
+        page.on("console", lambda m: m.type == "error" and "status of 40" not in m.text and errors.append(m.text))  # 401 вызываем сами
 
-        def fake_claude(route):
+        def fake_model(route):
             seen["body"] = json.loads(route.request.post_data)
             seen["headers"] = route.request.headers
             route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(ANSWER))
 
-        page.route("https://api.anthropic.com/**", fake_claude)
+        page.route(GEMINI, fake_model)
         page.goto(url)
 
         expect(page.get_by_text("Нужен ключ API")).to_be_visible()
@@ -62,27 +60,29 @@ def main() -> None:
         page.screenshot(path=str(SHOTS / "1-start.png"))
 
         page.get_by_role("button", name="Разобрать").click()
-        expect(page.get_by_text("Введите автора и название")).to_be_visible()  # пустой запрос не уходит
-        page.fill("#titleInput", "Борис Пастернак — Доктор Живаго")
+        expect(page.get_by_text("Напишите название или автора и название")).to_be_visible()  # пустой запрос не уходит
+        page.fill("#titleInput", "Доктор Живаго Пастернак")
         page.get_by_role("button", name="Разобрать").click()
         expect(page.locator("#setKey")).to_be_visible()      # без ключа ведёт в настройки
         page.fill("#setKey", "test-key-not-real")
-        expect(page.locator("#modelName")).to_have_text("claude-sonnet-5-5")
+        expect(page.locator("#modelName")).to_have_text("gemini-4-argon")   # по умолчанию Gemini
+        expect(page.locator(".seg-btn")).to_have_count(4)                    # Gemini, ChatGPT, Grok, Claude
         page.screenshot(path=str(SHOTS / "2-settings.png"))
 
         page.locator(".tab-item[data-tab=analyze]").click()
-        page.fill("#titleInput", "Борис Пастернак — Доктор Живаго")
+        page.fill("#titleInput", "Пастернак Доктор Живаго")              # другой порядок, без тире
         page.get_by_role("button", name="Разобрать").click()
         expect(page.locator(".block-card")).to_have_count(5)
         expect(page.get_by_role("button", name="Скопировать")).to_be_visible()
         expect(page.locator("#block-5 table")).to_be_visible()
         page.screenshot(path=str(SHOTS / "3-result.png"))
 
-        assert seen["body"]["temperature"] == 0.4, seen["body"].get("temperature")
-        assert seen["body"]["model"] == "claude-sonnet-5-5"
-        assert "Доктор Живаго" in seen["body"]["messages"][0]["content"]
-        assert seen["body"]["system"].startswith("Ты — ведущий литературный аналитик")
-        assert seen["headers"]["x-api-key"] == "test-key-not-real"
+        assert "temperature" not in seen["body"]
+        assert seen["body"]["reasoning_effort"] == "high"
+        assert seen["body"]["model"] == "gemini-4-argon"
+        assert seen["body"]["messages"][0]["content"].startswith("Ты — ведущий литературный аналитик")
+        assert '"Пастернак Доктор Живаго"' in seen["body"]["messages"][1]["content"]
+        assert seen["headers"]["authorization"] == "Bearer test-key-not-real"
 
         page.locator("#block-2 summary").click()           # свернуть блок
         expect(page.locator("#block-2")).not_to_have_attribute("open", "")
@@ -100,11 +100,11 @@ def main() -> None:
         expect(page.locator(".hist-card")).to_have_count(0)
 
         # Ошибка ключа показывается понятным текстом
-        page.unroute("https://api.anthropic.com/**")
-        page.route("https://api.anthropic.com/**", lambda r: r.fulfill(status=401, content_type="application/json",
-                   body=json.dumps({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})))
+        page.unroute(GEMINI)
+        page.route(GEMINI, lambda r: r.fulfill(status=400, content_type="application/json",
+                   body=json.dumps([{"error": {"code": 400, "message": "Please pass a valid API key", "status": "INVALID_ARGUMENT"}}])))
         page.locator(".tab-item[data-tab=analyze]").click()
-        page.fill("#titleInput", "Михаил Шолохов — Тихий Дон")
+        page.fill("#titleInput", "Тихий Дон")
         page.get_by_role("button", name="Разобрать").click()
         expect(page.get_by_text("Ключ не принят")).to_be_visible()
         page.screenshot(path=str(SHOTS / "5-error.png"))
