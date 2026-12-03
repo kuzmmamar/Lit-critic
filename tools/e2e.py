@@ -95,6 +95,8 @@ def main() -> None:
         expect(page.locator("#guru .mask.is-thinking")).to_be_visible()
         expect(page.locator("#guru .mask .lid").first).to_be_visible()
         expect(page.locator("#guru .mask .iris").first).to_be_hidden()
+        expect(page.locator("#guru .guru-info")).to_contain_text("думает")       # видно, что идёт и сколько прошло
+        expect(page.locator("#guru .guru-info")).to_contain_text("0:0")
         page.screenshot(path=str(SHOTS / "3a-guru-thinking.png"))
         hold["on"] = False
         fake_model(held[0])

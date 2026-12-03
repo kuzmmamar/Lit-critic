@@ -447,7 +447,7 @@
       resp = await fetch(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(req.body), signal });
     } catch (e) {
       if (e && e.name === "AbortError") throw e;
-      throw new Error("Нет связи с " + PROVIDERS[cfg.provider].label + ". Проверьте интернет и VPN или выберите другой сервис в настройках.");
+      throw new Error("Нет связи с " + PROVIDERS[cfg.provider].label + ". Проверьте интернет и VPN или выберите другой сервис в настройках. Если приложение сворачивали, запрос мог прерваться — нажмите «Повторить».");
     }
     if (resp.ok) return resp;
     const apiMessage = await readError(resp);
@@ -462,7 +462,13 @@
     const dec = new TextDecoder();
     let buf = "";
     for (;;) {
-      const { done, value } = await reader.read();
+      let chunk;
+      try { chunk = await reader.read(); }
+      catch (e) {
+        if (e && e.name === "AbortError") throw e;
+        throw new Error("Соединение прервалось посреди ответа. Если приложение сворачивали или пропал интернет, нажмите «Повторить».");
+      }
+      const { done, value } = chunk;
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let i;
@@ -476,11 +482,13 @@
   }
 
   /* Возвращает { truncated }. onText получает весь накопленный текст. */
-  async function analyze(cfg, title, onText, signal, kind) {
+  async function analyze(cfg, title, onText, signal, kind, onBeat) {
     const resp = await send(cfg, title, { probe: false, kind }, signal);
+    if (onBeat) onBeat("sent");
     let text = "";
     let truncated = false;
     for await (const data of sseData(resp)) {
+      if (onBeat) onBeat("data");                       // любой знак жизни от сервиса, в том числе «размышления»
       if (!data || data === "[DONE]") continue;
       let ev;
       try { ev = JSON.parse(data); } catch (e) { continue; }
@@ -525,7 +533,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { CRITICS_PROMPT, criticsUserPrompt, rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { mmss, CRITICS_PROMPT, criticsUserPrompt, rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -756,8 +764,7 @@
     if (cur.status !== "done" && cur.status !== "stopped") return "";
     if (!cur.text || !cur.text.trim()) return "";
     const c = cur.critics;
-    if (c && c.status === "thinking") return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает…</div><button type="button" class="btn-ghost danger" data-act="stop-critics">Остановить</button></div>';
-    if (c && c.status === "streaming") return '<div class="card guru-card">' + maskHtml("guru is-voice") + '<div class="thinking">Гуру говорит…</div><button type="button" class="btn-ghost danger" data-act="stop-critics">Остановить</button></div>';
+    if (c && (c.status === "thinking" || c.status === "streaming")) return guruCard("critics", c.status, "stop-critics");
     if (c && c.status === "done") return "";
     const err = c && c.status === "error" ? `<div class="banner error" role="alert"><div><div class="banner-title">Мнение критиков не получено</div><div class="banner-sub">${esc(c.error || "")}</div></div></div>` : "";
     const again = c && (c.status === "error" || c.status === "stopped");
@@ -769,14 +776,51 @@
       </div>`;
   }
 
+  /* Ход запроса: что сейчас происходит и сколько прошло. Обновляется раз в секунду,
+     чтобы долгое молчаливое «размышление» модели не выглядело как зависание. */
+  const live = { main: null, critics: null };
+  const WATCHDOG_MS = 6 * 60 * 1000;        // нет ни одного знака от сервиса 6 минут — считаем, что запрос завис
+
+  function startLive(kind, controller) {
+    live[kind] = { startedAt: Date.now(), lastBeat: Date.now(), phase: "model", model: "", chars: 0, controller, timedOut: false };
+    return live[kind];
+  }
+  function mmss(ms) {
+    const sec = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function liveText(kind) {
+    const l = live[kind];
+    if (!l) return "";
+    const t = mmss(Date.now() - l.startedAt);
+    if (l.phase === "model") return "Выбираю модель · " + t;
+    if (l.phase === "write") return esc(l.model) + " пишет · " + l.chars.toLocaleString("ru-RU") + " знаков · " + t;
+    const long = Date.now() - l.startedAt > 40000
+      ? "<br>На уровне high модель сначала долго думает молча — обычно 1–3 минуты. Это не зависание." : "";
+    return esc(l.model) + " думает · " + t + long;
+  }
+  function tickLive() {
+    document.querySelectorAll(".guru-info").forEach((el) => { el.innerHTML = liveText(el.dataset.kind); });
+    for (const kind of ["main", "critics"]) {
+      const l = live[kind];
+      if (l && l.controller && !l.timedOut && Date.now() - l.lastBeat > WATCHDOG_MS) {
+        l.timedOut = true;
+        l.controller.abort();
+      }
+    }
+  }
+  setInterval(tickLive, 1000);
+
   // Гуру над разбором: думает — глаза закрыты; пишет разбор — говорит
+  function guruCard(kind, state, stopAct) {
+    const voice = state === "streaming";
+    return '<div class="card guru-card">' + maskHtml("guru " + (voice ? "is-voice" : "is-thinking")) +
+      '<div class="thinking">' + (voice ? "Гуру говорит…" : "Гуру думает…") + '</div>' +
+      `<div class="guru-info" data-kind="${kind}" aria-live="off">${liveText(kind)}</div>` +
+      (stopAct ? `<button type="button" class="btn-ghost danger" data-act="${stopAct}">Остановить</button>` : "") + '</div>';
+  }
   function guruHtml(cur) {
-    if (cur.status === "thinking") {
-      return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает…</div></div>';
-    }
-    if (cur.status === "streaming") {
-      return '<div class="card guru-card">' + maskHtml("guru is-voice") + '<div class="thinking">Гуру говорит…</div></div>';
-    }
+    if (cur.status === "thinking" || cur.status === "streaming") return guruCard("main", cur.status, "");
     return "";
   }
 
@@ -890,7 +934,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 22. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 23. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -966,14 +1010,17 @@
     window.scrollTo(0, 0);
     try {
       const signal = state.controller.signal;
+      const L = startLive("main", state.controller);
       const { out: res } = await withBestModel(cfg.provider, null, (model) => {
         cfg.model = model;
         return analyze(cfg, title, (text) => {
           cur.text = text;
+          L.phase = "write"; L.chars = text.length;
           if (cur.status !== "streaming") { cur.status = "streaming"; renderPill(); }
           scheduleStream();
-        }, signal);
+        }, signal, "main", () => { L.lastBeat = Date.now(); });
       }, (model) => {
+        L.model = model; L.phase = "wait"; L.lastBeat = Date.now();
         cur.model = model;
         renderPill();
         const st = $("statusLine");
@@ -982,9 +1029,11 @@
       cur.status = "done";
       cur.truncated = res.truncated;
     } catch (e) {
-      if (e && e.name === "AbortError") cur.status = "stopped";
+      if (e && e.name === "AbortError" && live.main && live.main.timedOut) { cur.status = "error"; cur.error = timeoutText(); }
+      else if (e && e.name === "AbortError") cur.status = "stopped";
       else { cur.status = "error"; cur.error = (e && e.message) || "Неизвестная ошибка"; }
     }
+    live.main = null;
     state.controller = null;
     if (cur.text.trim().length > 200) rememberInHistory(cur);
     if (state.current === cur && state.tab === "analyze") {
@@ -992,6 +1041,10 @@
       render();
       window.scrollTo(0, y);
     } else renderPill();
+  }
+
+  function timeoutText() {
+    return "Модель не прислала ни одного знака за 6 минут — похоже, запрос завис у сервиса. Нажмите «Повторить» или выберите в настройках другой сервис.";
   }
 
   function rememberInHistory(cur) {
@@ -1018,20 +1071,24 @@
     const c = $("critics");
     if (c) { c.innerHTML = criticsHtml(cur); c.scrollIntoView({ block: "center" }); }
     renderPill();
+    const L = startLive("critics", critController);
     try {
       await withBestModel(cfg.provider, null, (model) => {
         cfg.model = model;
         return analyze(cfg, cur.title, (text) => {
           cur.critics.text = text;
+          L.phase = "write"; L.chars = text.length;
           if (cur.critics.status !== "streaming") { cur.critics.status = "streaming"; renderPill(); }
           scheduleStream();
-        }, signal, "critics");
-      });
+        }, signal, "critics", () => { L.lastBeat = Date.now(); });
+      }, (model) => { L.model = model; L.phase = "wait"; L.lastBeat = Date.now(); });
       cur.critics.status = "done";
     } catch (e) {
-      if (e && e.name === "AbortError") cur.critics.status = "stopped";
+      if (e && e.name === "AbortError" && L.timedOut) { cur.critics.status = "error"; cur.critics.error = timeoutText(); }
+      else if (e && e.name === "AbortError") cur.critics.status = "stopped";
       else { cur.critics.status = "error"; cur.critics.error = (e && e.message) || "Неизвестная ошибка"; }
     }
+    live.critics = null;
     critController = null;
     if (cur.critics.status === "done") rememberInHistory(cur);
     if (state.current === cur && state.tab === "analyze") {
@@ -1065,10 +1122,19 @@
     try {
       const p = state.settings.provider;
       const cfg = JSON.parse(JSON.stringify(state.settings));
-      const { model } = await withBestModel(p, { force: true, strict: !customModel(p) }, (m) => {
-        cfg.model = m;
-        return send(cfg, "", { probe: true });
-      });
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 120000);
+      let model;
+      try {
+        ({ model } = await withBestModel(p, { force: true, strict: !customModel(p) }, (m) => {
+          cfg.model = m;
+          if (btn) btn.textContent = "Проверяю " + m + "…";
+          return send(cfg, "", { probe: true }, ctl.signal);
+        }));
+      } catch (e) {
+        if (e && e.name === "AbortError") throw new Error("Сервис не ответил за 2 минуты. Проверьте интернет и VPN или выберите другой сервис.");
+        throw e;
+      } finally { clearTimeout(timer); }
       toast("Подключение работает · " + model);
       renderPill();
       const now = $("modelNow");

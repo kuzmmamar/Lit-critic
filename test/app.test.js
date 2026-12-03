@@ -199,6 +199,12 @@ test("основной разбор — блоки 1–6, критики (7–8)
   assert.deepStrictEqual(crit.blocks.map((b) => b.n), [7, 8]);
 });
 
+test("таймер хода запроса: минуты и секунды", () => {
+  assert.strictEqual(app.mmss(0), "0:00");
+  assert.strictEqual(app.mmss(65000), "1:05");
+  assert.strictEqual(app.mmss(125400), "2:05");
+});
+
 test("своя модель из настроек уходит в запрос", () => {
   const cfg = cfgFor("openai");
   cfg.models.openai = "gpt-6.2-sol";
