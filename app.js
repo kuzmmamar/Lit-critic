@@ -573,7 +573,7 @@
   // Гуру над разбором: думает — глаза закрыты; пишет разбор — говорит
   function guruHtml(cur) {
     if (cur.status === "thinking") {
-      return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает над разбором…</div></div>';
+      return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает…</div></div>';
     }
     if (cur.status === "streaming") {
       return '<div class="card guru-card">' + maskHtml("guru is-voice") + '<div class="thinking">Гуру говорит…</div></div>';
@@ -682,7 +682,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 14. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 15. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {

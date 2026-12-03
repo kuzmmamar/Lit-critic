@@ -300,13 +300,19 @@ textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: 
 /* Говорит: глаза открыты, золотые, рот двигается */
 .mask.is-voice .iris { stroke: var(--gold); }
 .mask.is-voice .pupil { fill: var(--gold); }
+/* Говорит: рот мигает жёлтым (золото бренда) и двигается */
 .mask.guru.is-voice .mouth {
-  stroke: var(--gold); transform-box: fill-box; transform-origin: center top;
-  animation: mask-talk 0.26s ease-in-out infinite alternate;
+  stroke: var(--gold); fill: var(--gold); transform-box: fill-box; transform-origin: center top;
+  animation: mask-talk 0.26s ease-in-out infinite alternate, guru-mouth-blink 0.52s steps(1, end) infinite;
 }
 
 @keyframes guru-breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+@keyframes guru-mouth-blink {
+  0% { fill: var(--gold); stroke: var(--gold); filter: drop-shadow(0 0 4px var(--gold)); }
+  50% { fill: transparent; stroke: var(--text); filter: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .mask.is-thinking svg, .mask.guru.is-voice .mouth { animation: none; }
+  .mask.guru.is-voice .mouth { fill: var(--gold); }
 }
