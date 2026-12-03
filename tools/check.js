@@ -33,7 +33,7 @@ for (const f of shell.match(/"([^"]+)"/g) || []) {
 
 // 5. Иконки из манифеста существуют
 for (const icon of JSON.parse(read("manifest.webmanifest")).icons || []) {
-  if (!exists(icon.src)) errors.push(`manifest.webmanifest ссылается на ${icon.src}, а файла нет. Сгенерируйте его из icon.svg (docs/tech.md).`);
+  if (!exists(icon.src.split("?")[0])) errors.push(`manifest.webmanifest ссылается на ${icon.src}, а файла нет. Сгенерируйте его из icon.svg (docs/tech.md).`);
 }
 
 // 6. Никаких ключей API в репозитории
