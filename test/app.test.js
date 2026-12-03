@@ -150,6 +150,21 @@ test("автовыбор берёт самую сильную модель ка�
   assert.strictEqual(app.pickBest("xai", ["grok-imagine-image"]), "", "нет подходящих — пусто, сработает запасная модель");
 });
 
+test("если модель недоступна по ключу — берём следующую по силе; ключ, страна и сбой сервиса — не повод", () => {
+  assert.deepStrictEqual(app.rankModels("gemini", ["gemini-3.8-flash", "gemini-4-neon", "gemini-4-argon", "gemini-4-hydrogen"]),
+    ["gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash"]);
+  const no = app.modelUnavailable;
+  assert.ok(no(404, "models/gemini-4-argon is not found for API version v1beta"));
+  assert.ok(no(403, "The caller does not have permission"));
+  assert.ok(no(429, "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-4-argon"));
+  assert.ok(no(400, "This model is not available on your plan"));
+  assert.ok(!no(400, "Please pass a valid API key"), "неверный ключ");
+  assert.ok(!no(400, "User location is not supported for the API use."), "страна");
+  assert.ok(!no(429, "Rate limit exceeded, retry in 20s"), "обычный лимит частоты");
+  assert.ok(!no(500, "Internal error"));
+  assert.match(app.friendlyError(400, "User location is not supported for the API use."), /не работает в вашей стране/);
+});
+
 test("старые модели по умолчанию в настройках сменяются автовыбором, своя модель и ключ остаются", () => {
   const old = app.settingsFrom({ v: 3, provider: "gemini", keys: { gemini: "k" }, models: { gemini: "gemini-4-neon", openai: "gpt-6.2-astra", xai: "grok-4.7", anthropic: "claude-opus-5-5" } });
   for (const p of app.PROVIDER_ORDER) assert.strictEqual(old.models[p], "", p);

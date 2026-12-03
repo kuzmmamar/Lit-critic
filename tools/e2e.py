@@ -53,7 +53,13 @@ def main() -> None:
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({"object": "list", "data": [
                     {"id": f"models/{m}"} for m in ["gemini-3.8-flash", "gemini-4-neon", "gemini-4-argon", "gemini-4-hydrogen", "gemini-3.1-flash-image"]]}))
                 return
-            seen["body"] = json.loads(route.request.post_data)
+            body = json.loads(route.request.post_data)
+            seen.setdefault("tried", []).append(body["model"])
+            if body["model"] == "gemini-4-argon":                    # ключу недоступна самая сильная модель
+                route.fulfill(status=404, content_type="application/json",
+                              body=json.dumps([{"error": {"code": 404, "message": "models/gemini-4-argon is not found for API version v1beta", "status": "NOT_FOUND"}}]))
+                return
+            seen["body"] = body
             seen["headers"] = route.request.headers
             route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(ANSWER))
 
@@ -96,9 +102,11 @@ def main() -> None:
 
         assert "temperature" not in seen["body"]
         assert seen["body"]["reasoning_effort"] == "high"
-        assert seen["body"]["model"] == "gemini-4-argon", seen["body"]["model"]   # автовыбор: самая сильная из списка
+        # автовыбор: сначала самая сильная (Argon), она недоступна — сама взялась следующая (Neon)
+        assert seen["tried"][:2] == ["gemini-4-argon", "gemini-4-neon"], seen["tried"]
+        assert seen["body"]["model"] == "gemini-4-neon", seen["body"]["model"]
         assert seen["models_auth"] == "Bearer test-key-not-real"
-        expect(page.locator("#modelName")).to_have_text("gemini-4-argon")
+        expect(page.locator("#modelName")).to_have_text("gemini-4-neon")
         assert seen["body"]["messages"][0]["content"].startswith("Ты — ведущий литературный аналитик")
         assert '"Пастернак Доктор Живаго"' in seen["body"]["messages"][1]["content"]
         assert seen["headers"]["authorization"] == "Bearer test-key-not-real"

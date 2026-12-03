@@ -333,21 +333,36 @@
     const tierIdx = meta.tiers.findIndex((t) => id.includes(t));
     return [Number(v[1]) || 0, tierIdx < 0 ? -1 : meta.tiers.length - tierIdx, /preview/.test(id) ? 0 : 1, Number(v[2]) || 0, -id.length, rest];
   }
-  function pickBest(p, ids) {
+  // Все подходящие модели сервиса, от самой сильной к слабой
+  function rankModels(p, ids) {
     const meta = PROVIDERS[p];
     const cands = [...new Set((ids || []).map((x) => String(x).replace(/^models\//, "")))]
       .filter((id) => meta.family.test(id) && !meta.skip.test(id));
-    if (!cands.length) return "";
     cands.sort((a, b) => {
       const x = modelScore(p, a), y = modelScore(p, b);
       for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return y[i] - x[i];
       return 0;
     });
-    return cands[0];
+    return cands;
+  }
+  function pickBest(p, ids) { return rankModels(p, ids)[0] || ""; }
+
+  /* Ответ означает «этой модели вам не дают» (а не ошибку ключа или сети):
+     тогда пробуем следующую по силе. */
+  function modelUnavailable(status, msg) {
+    msg = String(msg || "");
+    if (/api.?key/i.test(msg) && !/tier|plan|billing/i.test(msg)) return false;      // неверный ключ — не про модель
+    if (/location|country|region/i.test(msg)) return false;                            // страна — не поможет другая модель
+    if (status === 404) return true;
+    if (status === 403) return true;
+    if (status === 400 && /model|not (found|supported|available)|unsupported|permission|access/i.test(msg)) return true;
+    if (status === 429 && /limit:\s*0|free.?tier|billing|not available|paid|quota exceeded for metric/i.test(msg)) return true;
+    return false;
   }
 
   function friendlyError(status, apiMessage) {
     const tail = apiMessage ? " Ответ сервиса: " + apiMessage : "";
+    if (/location is not supported|not available in your (country|region)|unsupported_country|region is not supported/i.test(apiMessage || "")) return "Сервис не работает в вашей стране. Включите VPN или выберите другой сервис в настройках." + tail;
     // Gemini и Grok на неверный ключ отвечают 400, поэтому смотрим и на текст ответа
     if (status === 401 || status === 403 || /api.?key/i.test(apiMessage || "")) return "Ключ не принят. Проверьте ключ в настройках." + tail;
     if (status === 404) return "Модель не найдена. Проверьте название модели в настройках." + tail;
@@ -419,7 +434,11 @@
       throw new Error("Нет связи с " + PROVIDERS[cfg.provider].label + ". Проверьте интернет и VPN или выберите другой сервис в настройках.");
     }
     if (resp.ok) return resp;
-    throw new Error(friendlyError(resp.status, await readError(resp)));
+    const apiMessage = await readError(resp);
+    const err = new Error(friendlyError(resp.status, apiMessage));
+    err.status = resp.status;
+    err.apiMessage = apiMessage;
+    throw err;
   }
 
   async function* sseData(resp) {
@@ -490,7 +509,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -522,7 +541,11 @@
   function customModel(p) { return (state.settings.models[p || state.settings.provider] || "").trim(); }
   function cachedModel(p) {
     const c = (store.get("lc.models", {}) || {})[p];
-    return c && c.model ? c : null;
+    if (!c || (c.keyTail !== (state.settings.keys[p] || "").slice(-6))) return null;
+    if (c.model) return c;
+    const b = c.blocked || {};
+    const first = (c.ranked || []).find((m) => !(b[m] && Date.now() - b[m] < MODELS_TTL));
+    return first ? { model: first, guess: true } : null;
   }
   // Что показать пользователю: своя модель, иначе выбранная автоматически, иначе «авто»
   function activeModel() {
@@ -548,28 +571,65 @@
     } finally { clearTimeout(timer); }
   }
 
-  /* Модель для запроса: своя из настроек → свежий автовыбор → запрос списка → запасная. */
+  /* Модели для запроса по порядку попыток: своя из настроек → последняя сработавшая →
+     остальные из списка сервиса от сильной к слабой (кроме недавно отказавших) → запасная. */
   async function resolveModel(p, opts) {
     const custom = customModel(p);
-    if (custom) return { model: custom, how: "своя" };
+    if (custom) return { models: [custom], how: "своя" };
     const key = state.settings.keys[p] || "";
     const tail = key.slice(-6);
-    const cached = cachedModel(p);
-    if (cached && cached.keyTail === tail && Date.now() - cached.at < MODELS_TTL && !(opts && opts.force)) return { model: cached.model, how: "авто" };
-    try {
-      const best = pickBest(p, await fetchModelIds(p, key));
-      if (best) {
-        const all = store.get("lc.models", {}) || {};
-        all[p] = { model: best, at: Date.now(), keyTail: tail };
-        store.set("lc.models", all);
-        return { model: best, how: "авто" };
+    const all = store.get("lc.models", {}) || {};
+    let c = all[p] && all[p].keyTail === tail ? all[p] : { keyTail: tail, ranked: [], blocked: {} };
+    const fresh = c.at && Date.now() - c.at < MODELS_TTL;
+    if (!fresh || (opts && opts.force) || !(c.ranked || []).length) {
+      try {
+        c.ranked = rankModels(p, await fetchModelIds(p, key));
+        c.at = Date.now();
+        if (opts && opts.force) c.blocked = {};
+      } catch (e) {
+        if (opts && opts.strict) throw e;
       }
-    } catch (e) {
-      if (opts && opts.strict) throw e;
     }
-    if (cached && cached.keyTail === tail) return { model: cached.model, how: "авто" };
-    return { model: PROVIDERS[p].model, how: "запасная" };
+    const blocked = c.blocked || {};
+    const usable = (c.ranked || []).filter((m) => !(blocked[m] && Date.now() - blocked[m] < MODELS_TTL));
+    const order = [...new Set([c.model, ...usable].filter(Boolean))].filter((m) => !(blocked[m] && Date.now() - blocked[m] < MODELS_TTL));
+    all[p] = c;
+    store.set("lc.models", all);
+    return { models: order.length ? order.slice(0, 6) : [PROVIDERS[p].model], how: order.length ? "авто" : "запасная" };
   }
+
+  // Запомнить сработавшую модель или отказ модели
+  function noteModel(p, model, ok) {
+    if (customModel(p)) return;
+    const all = store.get("lc.models", {}) || {};
+    const c = all[p] || { keyTail: (state.settings.keys[p] || "").slice(-6), ranked: [], blocked: {} };
+    c.blocked = c.blocked || {};
+    if (ok) { c.model = model; delete c.blocked[model]; }
+    else { c.blocked[model] = Date.now(); if (c.model === model) delete c.model; }
+    all[p] = c;
+    store.set("lc.models", all);
+  }
+
+  /* Пробует модели по очереди, пока одна не согласится. run(model) выполняет запрос. */
+  async function withBestModel(p, opts, run, onTry) {
+    const { models } = await resolveModel(p, opts);
+    let last;
+    for (const model of models) {
+      if (onTry) onTry(model);
+      try {
+        const out = await run(model);
+        noteModel(p, model, true);
+        return { model, out };
+      } catch (e) {
+        if (e && e.name === "AbortError") throw e;
+        last = e;
+        if (!customModel(p) && e && e.status && modelUnavailable(e.status, e.apiMessage) && !e.started) { noteModel(p, model, false); continue; }
+        throw e;
+      }
+    }
+    throw last || new Error("Ни одна модель не ответила.");
+  }
+
   function busy() { return state.current && (state.current.status === "thinking" || state.current.status === "streaming"); }
 
   function saveSettings() { store.set("lc.settings", state.settings); renderPill(); }
@@ -744,7 +804,10 @@
   function modelNowText(p) {
     if (customModel(p)) return `Своя модель. <button type="button" class="link-btn" data-act="reset-model">Вернуть автовыбор</button>`;
     const c = cachedModel(p);
-    return c ? `Автовыбор: сейчас <b>${esc(c.model)}</b> — самая сильная из доступных по вашему ключу.` : "Автовыбор: самая сильная модель определится при проверке или первом разборе.";
+    if (!c) return "Автовыбор: самая сильная модель определится при проверке или первом разборе.";
+    return c.guess
+      ? `Автовыбор: первой будет <b>${esc(c.model)}</b>; если она недоступна по вашему ключу, приложение возьмёт следующую.`
+      : `Автовыбор: сейчас <b>${esc(c.model)}</b> — самая сильная из моделей, которые работают по вашему ключу.`;
   }
 
   function viewSettings() {
@@ -783,7 +846,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 20. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 21. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -849,17 +912,20 @@
     render();
     window.scrollTo(0, 0);
     try {
-      const chosen = await resolveModel(cfg.provider);
-      cfg.model = chosen.model;
-      cur.model = chosen.model;
-      renderPill();
-      const st = $("statusLine");
-      if (st) st.innerHTML = statusLine(cur);
-      const res = await analyze(cfg, title, (text) => {
-        cur.text = text;
-        if (cur.status !== "streaming") { cur.status = "streaming"; renderPill(); }
-        scheduleStream();
-      }, state.controller.signal);
+      const signal = state.controller.signal;
+      const { out: res } = await withBestModel(cfg.provider, null, (model) => {
+        cfg.model = model;
+        return analyze(cfg, title, (text) => {
+          cur.text = text;
+          if (cur.status !== "streaming") { cur.status = "streaming"; renderPill(); }
+          scheduleStream();
+        }, signal);
+      }, (model) => {
+        cur.model = model;
+        renderPill();
+        const st = $("statusLine");
+        if (st) st.innerHTML = statusLine(cur);
+      });
       cur.status = "done";
       cur.truncated = res.truncated;
     } catch (e) {
@@ -899,11 +965,12 @@
     if (btn) { btn.disabled = true; btn.textContent = "Проверяю…"; }
     try {
       const p = state.settings.provider;
-      const chosen = await resolveModel(p, { force: true, strict: !customModel(p) });
       const cfg = JSON.parse(JSON.stringify(state.settings));
-      cfg.model = chosen.model;
-      await send(cfg, "", { probe: true });
-      toast("Подключение работает · " + chosen.model);
+      const { model } = await withBestModel(p, { force: true, strict: !customModel(p) }, (m) => {
+        cfg.model = m;
+        return send(cfg, "", { probe: true });
+      });
+      toast("Подключение работает · " + model);
       renderPill();
       const now = $("modelNow");
       if (now) now.innerHTML = modelNowText(p);
