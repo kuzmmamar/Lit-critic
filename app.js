@@ -474,7 +474,7 @@
           ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
         </div>
         <label class="form-label stage-label" for="titleInput">Автор и название</label>
-        <textarea id="titleInput" class="input-field title-field" rows="2" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Борис Пастернак — Доктор Живаго">${esc(state.draft)}</textarea>
+        <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Борис Пастернак — Доктор Живаго">${esc(state.draft)}</textarea>
         <button type="submit" class="btn-primary stage-go">Разобрать</button>
       </form>
       <div class="examples">
@@ -622,7 +622,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 2. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 3. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -632,7 +632,15 @@
     if (state.tab === "history") main.innerHTML = viewHistory();
     else if (state.tab === "settings") main.innerHTML = viewSettings();
     else main.innerHTML = state.current ? viewResult() : viewAsk();
+    fitTitle($("titleInput"));
     measureTopbar();
+  }
+
+  // Поле под маской ровно по высоте текста: одна строка, растёт при переносе
+  function fitTitle(el) {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + 2 + "px";
   }
 
   function measureTopbar() {
@@ -802,6 +810,7 @@
     const s = state.settings;
     if (t.id === "titleInput") {
       state.draft = t.value.replace(/\n/g, " ");
+      fitTitle(t);
       const m = main.querySelector(".mask-wrap .mask");
       if (m) {
         m.classList.toggle("is-speaking", Boolean(state.draft.trim()));
