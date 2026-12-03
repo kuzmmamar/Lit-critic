@@ -533,8 +533,8 @@
         <div class="mask-wrap" data-act="focus-title">
           ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
         </div>
-        <label class="form-label stage-label" for="titleInput">Название и автор — в любом порядке</label>
-        <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Доктор Живаго Пастернак">${esc(state.draft)}</textarea>
+        <label class="sr-only" for="titleInput">Название и автор в любом порядке</label>
+        <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Название и автор в любом порядке">${esc(state.draft)}</textarea>
         <button type="submit" class="btn-primary stage-go">Разобрать</button>
       </form>
       <div class="examples">
@@ -673,7 +673,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 11. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 12. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
