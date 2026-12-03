@@ -101,10 +101,10 @@
   ];
 
   const EXAMPLES = [
-    "Доктор Живаго Пастернак",
-    "Шолохов Тихий Дон",
+    "Пастернак Живаго",
+    "Тихий Дон",
     "Идиот",
-    "Белая гвардия Булгаков",
+    "Пруст",
   ];
 
 
@@ -142,14 +142,16 @@
       <circle class="ln gold" cx="214" cy="327" r="5" />
       <path class="ln" d="M60 175 C 72 161, 100 160, 116 172 L112 178 C 98 171, 78 171, 60 175 Z" />
       <path class="ln" d="M180 175 C 168 161, 140 160, 124 172 L128 178 C 142 171, 162 171, 180 175 Z" />
-      <path class="ln thin" d="M54 202 C 64 180, 104 178, 116 200 C 104 222, 68 224, 54 202 Z" />
-      <path class="ln" d="M58 202 C 68 186, 100 184, 112 200 C 102 216, 72 218, 58 202 Z" />
-      <path class="ln thin" d="M186 202 C 176 180, 136 178, 124 200 C 136 222, 172 224, 186 202 Z" />
-      <path class="ln" d="M182 202 C 172 186, 140 184, 128 200 C 138 216, 168 218, 182 202 Z" />
+      <path class="ln thin eye" d="M54 202 C 64 180, 104 178, 116 200 C 104 222, 68 224, 54 202 Z" />
+      <path class="ln eye" d="M58 202 C 68 186, 100 184, 112 200 C 102 216, 72 218, 58 202 Z" />
+      <path class="ln thin eye" d="M186 202 C 176 180, 136 178, 124 200 C 136 222, 172 224, 186 202 Z" />
+      <path class="ln eye" d="M182 202 C 172 186, 140 184, 128 200 C 138 216, 168 218, 182 202 Z" />
       <circle class="ln iris" cx="86" cy="201" r="11" />
       <circle class="ln iris" cx="154" cy="201" r="11" />
       <circle class="pupil" cx="86" cy="201" r="5.5" />
       <circle class="pupil" cx="154" cy="201" r="5.5" />
+      <path class="ln lid" d="M58 202 C 72 212, 98 212, 112 202 M66 207 L62 213 M85 210 L85 216 M104 207 L108 213" />
+      <path class="ln lid" d="M182 202 C 168 212, 142 212, 128 202 M174 207 L178 213 M155 210 L155 216 M136 207 L132 213" />
       <path class="ln" d="M112 200 C 112 220, 108 230, 102 236 C 92 240, 92 254, 104 254 C 110 256, 114 252, 120 254 C 126 252, 130 256, 136 254 C 148 254, 148 240, 138 236 C 132 230, 128 220, 128 200" />
       <path class="ln thin" d="M110 244 C 114 236, 126 236, 130 244" />
       <path class="ln thin" d="M96 248 C 88 256, 82 266, 84 278 M144 248 C 152 256, 158 266, 156 278" />
@@ -428,7 +430,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -528,7 +530,6 @@
       `<button type="button" class="banner" data-act="go-settings"><div><div class="banner-title">Нужен ключ API</div><div class="banner-sub">Разбор пишет языковая модель. Добавьте ключ в настройках.</div></div><span class="tag">Открыть</span></button>`;
     return banner +
       `<form id="askForm" class="stage" autocomplete="off">
-        <div class="tag stage-tag">Разбор по схеме</div>
         <h1 class="stage-title">Назовите произведение гуру</h1>
         <div class="mask-wrap" data-act="focus-title">
           ${maskHtml(state.draft.trim() ? "is-speaking" : "")}
@@ -537,9 +538,8 @@
         <textarea id="titleInput" class="input-field title-field" rows="1" enterkeyhint="go" autocapitalize="sentences" spellcheck="false" placeholder="Название и автор в любом порядке">${esc(state.draft)}</textarea>
         <button type="submit" class="btn-primary stage-go">Разобрать</button>
       </form>
-      <div class="examples">
-        <span class="form-label">Например</span>
-        <div class="chips-row">${EXAMPLES.map((e) => `<button type="button" class="chip" data-act="example" data-title="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+      <div class="examples" aria-label="Примеры">
+        <div class="chips-row one-line">${EXAMPLES.map((e) => `<button type="button" class="chip" data-act="example" data-title="${esc(e)}">${esc(e)}</button>`).join("")}</div>
       </div>
       <div class="section-head"><h2>Что будет в разборе</h2><span>${BLOCKS.length} блоков</span></div>` +
       schemeCard() +
@@ -551,9 +551,6 @@
     const live = cur.status === "streaming";
     const caret = '<span class="caret" aria-hidden="true"></span>';
     const parts = [];
-    if (cur.status === "thinking") {
-      parts.push('<div class="card thinking-card">' + maskHtml("is-busy small") + '<div class="thinking">Гуру думает над разбором…</div></div>');
-    }
     if (p.intro) {
       const last = live && !p.blocks.length;
       parts.push(`<div class="card"><div class="prose">${renderBody(p.intro)}${last ? caret : ""}</div></div>`);
@@ -571,6 +568,17 @@
         </details>`);
     });
     return { html: parts.join(""), present: p.blocks.map((b) => b.n) };
+  }
+
+  // Гуру над разбором: думает — глаза закрыты; пишет разбор — говорит
+  function guruHtml(cur) {
+    if (cur.status === "thinking") {
+      return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает над разбором…</div></div>';
+    }
+    if (cur.status === "streaming") {
+      return '<div class="card guru-card">' + maskHtml("guru is-voice") + '<div class="thinking">Гуру говорит…</div></div>';
+    }
+    return "";
   }
 
   function navHtml(present) {
@@ -612,6 +620,7 @@
         <div class="actions-row" id="resultActions">${resultActions(cur)}</div>
       </div>
       ${err}
+      <div id="guru">${guruHtml(cur)}</div>
       <div class="block-nav${b.present.length ? "" : " hidden"}" id="blockNav" aria-label="Блоки разбора">${navHtml(b.present)}</div>
       <div id="blocks">${b.html}</div>
       <div id="tail">${cut}${cur.status === "done" ? '<p class="note">Адреса и прототипы модель называет по памяти и может ошибаться. Перед поездкой или цитированием сверяйте их с источниками.</p>' : ""}</div>`;
@@ -673,7 +682,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 12. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 14. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -700,6 +709,7 @@
 
   /* Частичное обновление во время ответа, чтобы не сбивать прокрутку */
   let frame = 0;
+  let lastGuru = "";
   function scheduleStream() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -708,6 +718,11 @@
       const blocks = $("blocks");
       if (!blocks) { render(); return; }
       const b = blocksHtml(state.current);
+      if (lastGuru !== state.current.status) {
+        lastGuru = state.current.status;
+        const g = $("guru");
+        if (g) g.innerHTML = guruHtml(state.current);
+      }
       blocks.innerHTML = b.html;
       $("blockNav").innerHTML = navHtml(b.present);
       $("blockNav").classList.toggle("hidden", !b.present.length);
@@ -729,6 +744,7 @@
     state.draft = "";
     state.tab = "analyze";
     state.controller = new AbortController();
+    lastGuru = "thinking";
     render();
     window.scrollTo(0, 0);
     try {

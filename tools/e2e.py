@@ -69,10 +69,22 @@ def main() -> None:
         expect(page.locator(".seg-btn")).to_have_count(4)                    # Gemini, ChatGPT, Grok, Claude
         page.screenshot(path=str(SHOTS / "2-settings.png"))
 
+        # Пока модель не ответила, гуру думает с закрытыми глазами
+        held = []
+        hold = {"on": True}
+        page.unroute(GEMINI)
+        page.route(GEMINI, lambda r: held.append(r) if hold["on"] else fake_model(r))
         page.locator(".tab-item[data-tab=analyze]").click()
         page.fill("#titleInput", "Пастернак Доктор Живаго")              # другой порядок, без тире
         page.get_by_role("button", name="Разобрать").click()
+        expect(page.locator("#guru .mask.is-thinking")).to_be_visible()
+        expect(page.locator("#guru .mask .lid").first).to_be_visible()
+        expect(page.locator("#guru .mask .iris").first).to_be_hidden()
+        page.screenshot(path=str(SHOTS / "3a-guru-thinking.png"))
+        hold["on"] = False
+        fake_model(held[0])
         expect(page.locator(".block-card")).to_have_count(8)
+        expect(page.locator("#guru .mask")).to_have_count(0)               # разбор готов — гуру уходит
         expect(page.get_by_role("button", name="Скопировать")).to_be_visible()
         expect(page.locator("#block-5 table")).to_be_visible()
         page.screenshot(path=str(SHOTS / "3-result.png"))

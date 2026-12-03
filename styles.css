@@ -238,8 +238,7 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .stage { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 4px; }
-.stage-tag { letter-spacing: 0.18em; }
-.stage-title { margin: 6px 0 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.stage-title { margin: 4px 0 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
 .stage-go { min-width: 180px; }
 
 .mask-wrap { position: relative; width: min(230px, 62vw); cursor: text; }
@@ -266,10 +265,6 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 
 .mask.is-busy .ln { stroke-dasharray: 0.22 0.78; animation: mask-flow 1.6s linear infinite; }
 .mask.is-busy .pupil { fill: var(--gold); }
-.mask.small { width: 64px; flex-shrink: 0; }
-.mask.small .ln { stroke-width: 3; }
-.mask.small .thin { stroke-width: 2; }
-.thinking-card { display: flex; align-items: center; gap: 14px; }
 
 @keyframes mask-draw { to { stroke-dashoffset: 0; } }
 @keyframes mask-talk { from { transform: scaleY(0.5); } to { transform: scaleY(1.5); } }
@@ -278,10 +273,40 @@ details.prompt-card[open] summary::after { content: "Скрыть"; }
 /* Поле ввода под маской */
 textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: hidden; text-align: left; font-size: 16px; line-height: 1.35; resize: none; }
 .stage .stage-go { margin-top: 12px; }
-.examples { margin-top: 18px; }
-.examples .form-label { margin-bottom: 7px; }
+.examples { margin-top: 16px; }
+.chips-row.one-line { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; }
+.chips-row.one-line::-webkit-scrollbar { display: none; }
+.chips-row.one-line .chip { flex-shrink: 0; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .mask .ln { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; }
   .mask.is-busy .ln, .mask.is-talking .mouth { animation: none; }
+}
+
+/* ---------- Гуру над разбором ---------- */
+.mask .lid { display: none; }
+.guru-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px 16px; }
+.guru-card .thinking { font-size: 14px; color: var(--text-soft); }
+.mask.guru { width: 140px; }
+.mask.guru .ln { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; stroke-width: 1.9; }
+.mask.guru .thin { stroke-width: 1.1; }
+.mask.is-thinking .lid { stroke-width: 2.2; }
+
+/* Думает: глаза закрыты, маска тихо «дышит» */
+.mask.is-thinking .eye, .mask.is-thinking .iris, .mask.is-thinking .pupil { display: none; }
+.mask.is-thinking .lid { display: inline; stroke: var(--gold); }
+.mask.is-thinking svg { animation: guru-breathe 3.2s ease-in-out infinite; }
+
+/* Говорит: глаза открыты, золотые, рот двигается */
+.mask.is-voice .iris { stroke: var(--gold); }
+.mask.is-voice .pupil { fill: var(--gold); }
+.mask.guru.is-voice .mouth {
+  stroke: var(--gold); transform-box: fill-box; transform-origin: center top;
+  animation: mask-talk 0.26s ease-in-out infinite alternate;
+}
+
+@keyframes guru-breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mask.is-thinking svg, .mask.guru.is-voice .mouth { animation: none; }
 }

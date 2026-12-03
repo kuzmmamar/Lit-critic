@@ -129,6 +129,12 @@ test("неверный ключ узнаётся у всех сервисов, �
   assert.match(app.friendlyError(400, "max_tokens too large"), /^Запрос не прошёл/);
 });
 
+test("у маски гуру есть закрытые веки и открытые глаза", () => {
+  assert.strictEqual((app.MASK_SVG.match(/class="ln lid"/g) || []).length, 2);
+  assert.strictEqual((app.MASK_SVG.match(/class="ln[^"]*\beye\b/g) || []).length, 4);
+  assert.match(app.MASK_SVG, /class="ln mouth"/);
+});
+
 test("своя модель из настроек уходит в запрос", () => {
   const cfg = cfgFor("openai");
   cfg.models.openai = "gpt-6.2-sol";
