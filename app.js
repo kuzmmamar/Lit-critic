@@ -1,10 +1,12 @@
-/* Lit Critic — разбор литературного произведения по схеме из восьми блоков. */
+/* Lit Critic — разбор литературного произведения: блоки 1–6 сразу, блоки 7–8 (критики) по кнопке. */
 (function () {
   "use strict";
 
   /* ================= Схема: промпты ================= */
 
-  const SYSTEM_PROMPT = `Ты — ведущий литературный аналитик, специалист по глубинной психологии (юнгианство, архетипический анализ), экзистенциализму и культурной топографии.
+  /* Основной разбор (блоки 1–6) и мнение критиков (блоки 7–8) — два отдельных запроса:
+     так ответ приходит быстрее, а критиков добавляет кнопка в отчёте. */
+  const PROMPT_HEAD = `Ты — ведущий литературный аналитик, специалист по глубинной психологии (юнгианство, архетипический анализ), экзистенциализму и культурной топографии.
 
 Твоя задача — формировать концентрированный, интеллектуально насыщенный и психологически выверенный разбор романов.
 
@@ -14,7 +16,9 @@
 3. Тон: плотный, аналитический, точный, без морализаторства и сентиментальности.
 4. Раскрывай каждую мысль полностью, связными абзацами, столько слов, сколько нужно, чтобы она стала понятна. Не сокращай до телеграфного стиля и голых списков из обрывков фраз.
 
-ОБЯЗАТЕЛЬНАЯ СТРУКТУРА ОТВЕТА:
+`;
+
+  const SYSTEM_PROMPT = PROMPT_HEAD + `ОБЯЗАТЕЛЬНАЯ СТРУКТУРА ОТВЕТА:
 
 1. СМЫСЛОВОЙ ИСТОК И ЭТИМОЛОГИЯ (ФУНДАМЕНТ)
 - Проанализируй название романа или имя/фамилию главного героя (этимология, сакральный или культурный подтекст).
@@ -49,7 +53,9 @@
 - Назови 1–2 более ранних произведения или мифа, чью структуру роман повторяет (как «Доктор Живаго» повторяет «Гамлета»: эпоха навязывает герою роль деятеля, а он принимает жертвенную судьбу; стихотворение «Гамлет» открывает тетрадь стихов Юрия Живаго).
 - Покажи соответствия по пунктам: герой ↔ герой, ключевые сцены, композиция, финал.
 - Объясни, что автор меняет в исходной схеме и зачем: где роман спорит со своим прототипом.
-- Укажи, есть ли прямые сигналы в тексте (эпиграф, цитата, имя, название главы) или параллель реконструирована исследователями.
+- Укажи, есть ли прямые сигналы в тексте (эпиграф, цитата, имя, название главы) или параллель реконструирована исследователями.`;
+
+  const CRITICS_PROMPT = PROMPT_HEAD + `ОБЯЗАТЕЛЬНАЯ СТРУКТУРА ОТВЕТА:
 
 7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)
 - Ключевые прочтения русской философской и критической традиции: Мамардашвили, Бахтин, Лотман, Аверинцев, Вересаев, Шкловский, Тынянов, Лихачёв, Бочаров, Гаспаров и мыслители того же уровня.
@@ -70,7 +76,16 @@
 
 Строка выше введена как есть: автор и название могут стоять в любом порядке, без тире и кавычек, а автор может быть не указан. Сам определи, о каком произведении речь. Если вариантов несколько, разбери самое известное.
 
-Строго следуй восьми обязательным блокам из системной инструкции. Дай предельно конкретные адреса и реальные географические прототипы ключевых сцен.`;
+Строго следуй шести обязательным блокам из системной инструкции. Дай предельно конкретные адреса и реальные географические прототипы ключевых сцен.`;
+  }
+
+  function criticsUserPrompt(title) {
+    return `Расскажи, что пишут критики о романе:
+"${title}"
+
+Строка выше введена как есть: автор и название могут стоять в любом порядке, без тире и кавычек, а автор может быть не указан. Сам определи, о каком произведении речь. Если вариантов несколько, разбери самое известное.
+
+Строго следуй двум обязательным блокам (7 и 8) из системной инструкции. Начни сразу с заголовка «7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)».`;
   }
 
   const BLOCKS = [
@@ -185,12 +200,12 @@
     return null;
   }
 
-  function parseAnalysis(text) {
+  function parseAnalysis(text, startFrom) {
     const lines = String(text || "").split("\n");
     const out = { intro: "", blocks: [] };
     let cur = null;
     const intro = [];
-    let expect = 1;
+    let expect = startFrom || 1;
     for (const line of lines) {
       const n = headerOf(line, expect);
       if (n) {
@@ -390,8 +405,9 @@
     const meta = PROVIDERS[p];
     const model = (cfg.model || "").trim() || (cfg.models[p] || "").trim() || meta.model;
     const key = cfg.keys[p] || "";
-    const system = (cfg.systemPrompt || "").trim() || SYSTEM_PROMPT;
-    const user = opts.probe ? "Ответь одним словом: готово" : userPrompt(title);
+    const critics = opts.kind === "critics";
+    const system = critics ? CRITICS_PROMPT : ((cfg.systemPrompt || "").trim() || SYSTEM_PROMPT);
+    const user = opts.probe ? "Ответь одним словом: готово" : critics ? criticsUserPrompt(title) : userPrompt(title);
     const stream = !opts.probe;
     if (p === "anthropic") {
       const body = {
@@ -460,8 +476,8 @@
   }
 
   /* Возвращает { truncated }. onText получает весь накопленный текст. */
-  async function analyze(cfg, title, onText, signal) {
-    const resp = await send(cfg, title, { probe: false }, signal);
+  async function analyze(cfg, title, onText, signal, kind) {
+    const resp = await send(cfg, title, { probe: false, kind }, signal);
     let text = "";
     let truncated = false;
     for await (const data of sseData(resp)) {
@@ -509,7 +525,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { CRITICS_PROMPT, criticsUserPrompt, rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -630,7 +646,12 @@
     throw last || new Error("Ни одна модель не ответила.");
   }
 
-  function busy() { return state.current && (state.current.status === "thinking" || state.current.status === "streaming"); }
+  function busy() {
+    const c = state.current;
+    if (!c) return false;
+    const crit = c.critics && (c.critics.status === "thinking" || c.critics.status === "streaming");
+    return c.status === "thinking" || c.status === "streaming" || Boolean(crit);
+  }
 
   function saveSettings() { store.set("lc.settings", state.settings); renderPill(); }
   function saveHistory() {
@@ -677,7 +698,7 @@
 
   function schemeCard() {
     return '<div class="card">' + BLOCKS.map((b) =>
-      `<div class="scheme-row"><span class="num">${b.n}</span><div><div class="scheme-name">${esc(b.name)}</div><div class="scheme-sub">${esc(b.sub)}</div></div></div>`
+      `<div class="scheme-row"><span class="num">${b.n}</span><div><div class="scheme-name">${esc(b.name)}${b.n >= 7 ? ' <span class="tag">по кнопке в отчёте</span>' : ""}</div><div class="scheme-sub">${esc(b.sub)}</div></div></div>`
     ).join("") + "</div>";
   }
 
@@ -704,16 +725,20 @@
 
   function blocksHtml(cur) {
     const p = parseAnalysis(cur.text);
-    const live = cur.status === "streaming";
+    const cr = cur.critics && cur.critics.text ? parseAnalysis(cur.critics.text, 7) : { intro: "", blocks: [] };
+    const liveMain = cur.status === "streaming";
+    const liveCrit = Boolean(cur.critics && cur.critics.status === "streaming");
     const caret = '<span class="caret" aria-hidden="true"></span>';
     const parts = [];
     if (p.intro) {
-      const last = live && !p.blocks.length;
+      const last = liveMain && !p.blocks.length;
       parts.push(`<div class="card"><div class="prose">${renderBody(p.intro)}${last ? caret : ""}</div></div>`);
     }
-    p.blocks.forEach((b, i) => {
+    const all = p.blocks.map((b, i) => ({ b, last: liveMain && i === p.blocks.length - 1 }))
+      .concat(cr.blocks.map((b, i) => ({ b, last: liveCrit && i === cr.blocks.length - 1 })));
+    if (cr.intro && !cr.blocks.length) parts.push(`<div class="card"><div class="prose">${renderBody(cr.intro)}${liveCrit ? caret : ""}</div></div>`);
+    all.forEach(({ b, last }) => {
       const meta = BLOCKS[b.n - 1];
-      const last = live && i === p.blocks.length - 1;
       if (!cur.open) cur.open = {};
       // Свежий разбор раскрыт целиком, из истории — только первый блок
       if (cur.open[b.n] === undefined) cur.open[b.n] = Boolean(cur.fresh) || b.n === 1;
@@ -723,7 +748,25 @@
           <div class="prose">${renderBody(b.body)}${last ? caret : ""}</div>
         </details>`);
     });
-    return { html: parts.join(""), present: p.blocks.map((b) => b.n) };
+    return { html: parts.join(""), present: all.map((x) => x.b.n) };
+  }
+
+  /* Кнопка «Мнение критиков» в конце отчёта и состояние этого отдельного запроса */
+  function criticsHtml(cur) {
+    if (cur.status !== "done" && cur.status !== "stopped") return "";
+    if (!cur.text || !cur.text.trim()) return "";
+    const c = cur.critics;
+    if (c && c.status === "thinking") return '<div class="card guru-card">' + maskHtml("guru is-thinking") + '<div class="thinking">Гуру думает…</div><button type="button" class="btn-ghost danger" data-act="stop-critics">Остановить</button></div>';
+    if (c && c.status === "streaming") return '<div class="card guru-card">' + maskHtml("guru is-voice") + '<div class="thinking">Гуру говорит…</div><button type="button" class="btn-ghost danger" data-act="stop-critics">Остановить</button></div>';
+    if (c && c.status === "done") return "";
+    const err = c && c.status === "error" ? `<div class="banner error" role="alert"><div><div class="banner-title">Мнение критиков не получено</div><div class="banner-sub">${esc(c.error || "")}</div></div></div>` : "";
+    const again = c && (c.status === "error" || c.status === "stopped");
+    return err + `<div class="card critics-card">
+        <div class="tag">Блоки 7 и 8</div>
+        <div class="card-title">Мнение критиков</div>
+        <div class="meta-line">Русская мысль (Мамардашвили, Бахтин, Лотман, Аверинцев, Вересаев и другие) и зарубежная критика — отдельным запросом.</div>
+        <div class="actions-row"><button type="button" class="btn-primary" data-act="critics">${again ? "Повторить" : "Мнение критиков"}</button></div>
+      </div>`;
   }
 
   // Гуру над разбором: думает — глаза закрыты; пишет разбор — говорит
@@ -779,6 +822,7 @@
       <div id="guru">${guruHtml(cur)}</div>
       <div class="block-nav${b.present.length ? "" : " hidden"}" id="blockNav" aria-label="Блоки разбора">${navHtml(b.present)}</div>
       <div id="blocks">${b.html}</div>
+      <div id="critics">${criticsHtml(cur)}</div>
       <div id="tail">${cut}${cur.status === "done" ? '<p class="note">Адреса и прототипы модель называет по памяти и может ошибаться. Перед поездкой или цитированием сверяйте их с источниками.</p>' : ""}</div>`;
   }
 
@@ -846,7 +890,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 21. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 22. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -872,11 +916,14 @@
   }
 
   /* Частичное обновление во время ответа, чтобы не сбивать прокрутку */
+  // Текст перерисовываем не чаще раза в 150 мс: длинный ответ иначе подтормаживает телефон
   let frame = 0;
   let lastGuru = "";
+  let lastCrit = "";
+  const STREAM_EVERY = 150;
   function scheduleStream() {
     if (frame) return;
-    frame = requestAnimationFrame(() => {
+    frame = setTimeout(() => requestAnimationFrame(() => {
       frame = 0;
       if (state.tab !== "analyze" || !state.current) return;
       const blocks = $("blocks");
@@ -887,11 +934,17 @@
         const g = $("guru");
         if (g) g.innerHTML = guruHtml(state.current);
       }
+      const cs = state.current.critics ? state.current.critics.status : "";
+      if (lastCrit !== cs) {
+        lastCrit = cs;
+        const c = $("critics");
+        if (c) c.innerHTML = criticsHtml(state.current);
+      }
       blocks.innerHTML = b.html;
       $("blockNav").innerHTML = navHtml(b.present);
       $("blockNav").classList.toggle("hidden", !b.present.length);
       $("statusLine").innerHTML = statusLine(state.current);
-    });
+    }), STREAM_EVERY);
   }
 
   /* ================= Действия ================= */
@@ -933,11 +986,54 @@
       else { cur.status = "error"; cur.error = (e && e.message) || "Неизвестная ошибка"; }
     }
     state.controller = null;
-    if (cur.text.trim().length > 200) {
-      state.history = state.history.filter((h) => h.id !== cur.id);
-      state.history.unshift({ id: cur.id, title: cur.title, text: cur.text, model: cur.model, date: cur.date, truncated: cur.truncated || cur.status !== "done" });
-      saveHistory();
+    if (cur.text.trim().length > 200) rememberInHistory(cur);
+    if (state.current === cur && state.tab === "analyze") {
+      const y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    } else renderPill();
+  }
+
+  function rememberInHistory(cur) {
+    state.history = state.history.filter((h) => h.id !== cur.id);
+    state.history.unshift({
+      id: cur.id, title: cur.title, text: cur.text, model: cur.model, date: cur.date,
+      truncated: cur.truncated || cur.status !== "done",
+      critics: cur.critics && cur.critics.status === "done" ? cur.critics.text : "",
+    });
+    saveHistory();
+  }
+
+  /* Блоки 7–8 отдельным запросом: кнопка «Мнение критиков» в отчёте */
+  let critController = null;
+  async function startCritics() {
+    const cur = state.current;
+    if (!cur || busy()) return;
+    if (!ready()) { state.tab = "settings"; render(); toast("Сначала добавьте ключ API"); return; }
+    const cfg = JSON.parse(JSON.stringify(state.settings));
+    cur.critics = { text: "", status: "thinking", error: "" };
+    lastCrit = "";
+    critController = new AbortController();
+    const signal = critController.signal;
+    const c = $("critics");
+    if (c) { c.innerHTML = criticsHtml(cur); c.scrollIntoView({ block: "center" }); }
+    renderPill();
+    try {
+      await withBestModel(cfg.provider, null, (model) => {
+        cfg.model = model;
+        return analyze(cfg, cur.title, (text) => {
+          cur.critics.text = text;
+          if (cur.critics.status !== "streaming") { cur.critics.status = "streaming"; renderPill(); }
+          scheduleStream();
+        }, signal, "critics");
+      });
+      cur.critics.status = "done";
+    } catch (e) {
+      if (e && e.name === "AbortError") cur.critics.status = "stopped";
+      else { cur.critics.status = "error"; cur.critics.error = (e && e.message) || "Неизвестная ошибка"; }
     }
+    critController = null;
+    if (cur.critics.status === "done") rememberInHistory(cur);
     if (state.current === cur && state.tab === "analyze") {
       const y = window.scrollY;
       render();
@@ -957,7 +1053,10 @@
     } catch (e) { return false; }
   }
 
-  function shareText(cur) { return cur.title + "\n\n" + cur.text.trim(); }
+  function shareText(cur) {
+    const crit = cur.critics && cur.critics.status === "done" && cur.critics.text.trim() ? "\n\n" + cur.critics.text.trim() : "";
+    return cur.title + "\n\n" + cur.text.trim() + crit;
+  }
 
   async function probe() {
     if (!ready()) { toast("Введите ключ API"); return; }
@@ -999,6 +1098,8 @@
       if (target) target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
     }
     else if (act === "stop") { if (state.controller) state.controller.abort(); }
+    else if (act === "critics") { startCritics(); }
+    else if (act === "stop-critics") { if (critController) critController.abort(); }
     else if (act === "new") { state.current = null; render(); window.scrollTo(0, 0); const i = $("titleInput"); if (i) i.focus(); }
     else if (act === "retry") { if (cur) startAnalysis(cur.title); }
     else if (act === "copy") { if (cur) copyText(shareText(cur)).then((ok) => toast(ok ? "Разбор скопирован" : "Не удалось скопировать")); }
@@ -1007,7 +1108,8 @@
       const h = state.history.find((x) => x.id === el.dataset.id);
       if (!h) return;
       if (busy()) { toast("Дождитесь конца текущего разбора"); return; }
-      state.current = { id: h.id, title: h.title, text: h.text, model: h.model, date: h.date, status: "done", error: "", truncated: Boolean(h.truncated) };
+      state.current = { id: h.id, title: h.title, text: h.text, model: h.model, date: h.date, status: "done", error: "", truncated: Boolean(h.truncated),
+        critics: h.critics ? { text: h.critics, status: "done", error: "" } : null };
       state.tab = "analyze"; render(); window.scrollTo(0, 0);
     }
     else if (act === "del") {

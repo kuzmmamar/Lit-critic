@@ -316,3 +316,8 @@ textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: 
   .mask.is-thinking svg, .mask.guru.is-voice .mouth { animation: none; }
   .mask.guru.is-voice .mouth { fill: var(--gold); }
 }
+
+/* ---------- Мнение критиков: отдельный запрос по кнопке ---------- */
+.critics-card { border-color: rgba(212, 175, 106, 0.38); }
+.critics-card .card-title { font-size: 17px; }
+.guru-card .btn-ghost { margin-top: 2px; }

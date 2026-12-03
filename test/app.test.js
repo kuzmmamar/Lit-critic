@@ -30,15 +30,16 @@ test("блоки 6–8 узнаются, девятого нет; русская
   assert.strictEqual(app.headerOf("ЗАРУБЕЖНАЯ КРИТИКА", 7), 8, "без номера зарубежный блок не путается с русским");
   assert.strictEqual(app.headerOf("9. Что-то ещё", 9), null);
   assert.strictEqual(app.BLOCKS.length, 8);
-  const seven = app.SYSTEM_PROMPT.split("7. РУССКАЯ МЫСЛЬ")[1].split("8. ЗАРУБЕЖНАЯ КРИТИКА")[0];
+  const seven = app.CRITICS_PROMPT.split("7. РУССКАЯ МЫСЛЬ")[1].split("8. ЗАРУБЕЖНАЯ КРИТИКА")[0];
   for (const name of ["Мамардашвили", "Бахтин", "Лотман", "Аверинцев", "Вересаев", "Шкловский", "Тынянов", "Лихачёв", "Бочаров", "Гаспаров"]) assert.ok(seven.includes(name), name);
   assert.ok(!/\(Шкловский/.test(seven), "все русские имена в основном ряду, не в скобках");
-  const eight = app.SYSTEM_PROMPT.split("8. ЗАРУБЕЖНАЯ КРИТИКА")[1];
+  const eight = app.CRITICS_PROMPT.split("8. ЗАРУБЕЖНАЯ КРИТИКА")[1];
   for (const part of [seven, eight]) {
     assert.match(part, /Излагай только взгляд самого критика/);
     assert.ok(!/расходится|с чем спорит/.test(part), "критиков не сравниваем");
   }
   assert.match(app.SYSTEM_PROMPT, /Не сокращай до телеграфного стиля/);
+  assert.match(app.CRITICS_PROMPT, /Не сокращай до телеграфного стиля/);
 });
 
 test("пункт списка с цифрой внутри блока не становится заголовком", () => {
@@ -119,7 +120,7 @@ test("ввод идёт в запрос как есть: любой порядо
   const p = app.userPrompt("Пастернак Доктор Живаго");
   assert.match(p, /"Пастернак Доктор Живаго"/);
   assert.match(p, /в любом порядке/);
-  assert.match(p, /Строго следуй восьми обязательным блокам/);
+  assert.match(p, /Строго следуй шести обязательным блокам/);
 });
 
 test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {
@@ -181,6 +182,23 @@ test("выбранная модель уходит в запрос, уровен
   assert.strictEqual(r.body.reasoning_effort, "high");
 });
 
+test("основной разбор — блоки 1–6, критики (7–8) — отдельным запросом", () => {
+  assert.ok(app.SYSTEM_PROMPT.includes("6. СТРУКТУРНЫЙ ДВОЙНИК"));
+  assert.ok(!app.SYSTEM_PROMPT.includes("7. РУССКАЯ МЫСЛЬ"), "критики не в основном запросе");
+  assert.ok(app.CRITICS_PROMPT.includes("7. РУССКАЯ МЫСЛЬ") && app.CRITICS_PROMPT.includes("8. ЗАРУБЕЖНАЯ КРИТИКА"));
+  assert.ok(!app.CRITICS_PROMPT.includes("1. СМЫСЛОВОЙ ИСТОК"));
+  for (const p of ["gemini", "anthropic"]) {
+    const r = app.buildRequest(cfgFor(p), "Пруст", { kind: "critics" });
+    const system = p === "anthropic" ? r.body.system : r.body.messages[0].content;
+    const user = p === "anthropic" ? r.body.messages[0].content : r.body.messages[1].content;
+    assert.strictEqual(system, app.CRITICS_PROMPT, p);
+    assert.match(user, /"Пруст"/);
+    assert.match(user, /двум обязательным блокам \(7 и 8\)/);
+  }
+  const crit = app.parseAnalysis("## 7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)\nМамардашвили.\n\n## 8. ЗАРУБЕЖНАЯ КРИТИКА\nДелёз.", 7);
+  assert.deepStrictEqual(crit.blocks.map((b) => b.n), [7, 8]);
+});
+
 test("своя модель из настроек уходит в запрос", () => {
   const cfg = cfgFor("openai");
   cfg.models.openai = "gpt-6.2-sol";
@@ -190,6 +208,9 @@ test("своя модель из настроек уходит в запрос",
 test("схема в коде совпадает с документом docs/scheme.md", () => {
   const doc = fs.readFileSync(path.join(__dirname, "..", "docs", "scheme.md"), "utf8");
   const block = doc.split("<!-- system-prompt:start -->")[1].split("<!-- system-prompt:end -->")[0];
+  const crit = doc.split("<!-- critics-prompt:start -->")[1].split("<!-- critics-prompt:end -->")[0];
+  assert.strictEqual(crit.replace(/^\s*```text\n/, "").replace(/\n```\s*$/, "").trim(), app.CRITICS_PROMPT.trim(),
+    "Инструкция для критиков в app.js и docs/scheme.md разошлась. Правьте обе вместе.");
   const fromDoc = block.replace(/^\s*```text\n/, "").replace(/\n```\s*$/, "").trim();
   assert.strictEqual(fromDoc, app.SYSTEM_PROMPT.trim(),
     "Системная инструкция в app.js и docs/scheme.md разошлась. Правьте обе вместе.");

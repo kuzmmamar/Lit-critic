@@ -13,7 +13,9 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "test" / "screens"
 SHOTS.mkdir(parents=True, exist_ok=True)
-ANSWER = (ROOT / "test" / "fixture-answer.md").read_text(encoding="utf-8")
+FULL = (ROOT / "test" / "fixture-answer.md").read_text(encoding="utf-8")
+ANSWER = FULL.split("### 7.")[0]                     # основной ответ: блоки 1–6
+CRITICS = "### 7." + FULL.split("### 7.")[1]         # отдельный ответ: блоки 7–8
 GEMINI = "https://generativelanguage.googleapis.com/**"
 
 
@@ -61,7 +63,9 @@ def main() -> None:
                 return
             seen["body"] = body
             seen["headers"] = route.request.headers
-            route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(ANSWER))
+            is_critics = "7. РУССКАЯ МЫСЛЬ" in body["messages"][0]["content"]
+            seen["critics_calls"] = seen.get("critics_calls", 0) + (1 if is_critics else 0)
+            route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(CRITICS if is_critics else ANSWER))
 
         page.route(GEMINI, fake_model)
         page.goto(url)
@@ -94,7 +98,13 @@ def main() -> None:
         page.screenshot(path=str(SHOTS / "3a-guru-thinking.png"))
         hold["on"] = False
         fake_model(held[0])
+        expect(page.locator(".block-card")).to_have_count(6)                # основной разбор — блоки 1–6
+        assert seen.get("critics_calls", 0) == 0
+        expect(page.get_by_role("button", name="Мнение критиков")).to_be_visible()
+        page.get_by_role("button", name="Мнение критиков").click()          # блоки 7–8 отдельным запросом
         expect(page.locator(".block-card")).to_have_count(8)
+        assert seen["critics_calls"] == 1
+        expect(page.get_by_role("button", name="Мнение критиков")).to_have_count(0)
         expect(page.locator("#guru .mask")).to_have_count(0)               # разбор готов — гуру уходит
         expect(page.get_by_role("button", name="Скопировать")).to_be_visible()
         expect(page.locator("#block-5 table")).to_be_visible()
