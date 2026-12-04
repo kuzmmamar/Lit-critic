@@ -3,7 +3,8 @@
 // в консоль разработчика и выполнить `await checkAll()`. Тексты грузятся страница за страницей
 // (у «Войны и мира» их 361, это пара минут). Сравниваются только буквы: регистр, «ё»/«е»,
 // пробелы и знаки не важны; цитата делится по многоточиям, ремарки в скобках пропускаются.
-// Результат — список цитат, которых нет в тексте (MISS), с номером строки в .md файле.
+// Результат — список цитат, которых нет в тексте, с номером строки в .md файле. Цитаты из писем и
+// статей критиков (например, Белинского) в тексте романа быть и не должны — их проверяют по изданиям.
 // «Доктор Живаго» не проверяется: его текста в открытом доступе нет.
 
 const WORKS = {
@@ -57,10 +58,12 @@ async function checkAll() {
     const md = await fetch(REPORTS + file + "?t=" + Date.now()).then((r) => r.text());
     const pages = await loadText(id);
     report[file] = quotes(md).map(({ line, q }) => {
-      const segs = q.split(/\.\.\.|…/).map((s) => norm(s.replace(/\([^)]*\)/g, ""))).filter((s) => s.length >= 12);
-      if (!segs.length) return null;
-      const hits = segs.map((s) => pages.find((p) => p.norm.includes(s)));
-      return hits.every(Boolean) ? null : { line, q, missing: segs.filter((s, j) => !hits[j]) };
+      // Скобки бывают и ремаркой, которую цитата опускает, и частью текста — пробуем оба варианта.
+      const parts = q.split(/\.\.\.|…/).filter((s) => norm(s).length >= 12);
+      if (!parts.length) return null;
+      const found = (s) => pages.some((p) => p.norm.includes(s));
+      const missing = parts.filter((s) => !found(norm(s)) && !found(norm(s.replace(/\([^)]*\)/g, ""))));
+      return missing.length ? { line, q, missing } : null;
     }).filter(Boolean);
     console.log(file, report[file].length ? report[file] : "всё совпало");
   }
