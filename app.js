@@ -624,8 +624,101 @@
     };
   }
 
+  /* ================= PDF без библиотек: текст → элементы страницы → PDF из картинок ================= */
+
+  // Строка с **жирным** → куски текста с пометкой жирности; прочая разметка снимается.
+  function pdfRuns(s) {
+    const clean = String(s || "").replace(/`/g, "").replace(/(^|[\s(«„])[*_]([^*_\n]+)[*_]/g, "$1$2");
+    const out = [];
+    clean.split(/(\*\*[^*]+\*\*)/).forEach((part) => {
+      if (!part) return;
+      const m = part.match(/^\*\*([^*]+)\*\*$/);
+      out.push(m ? { t: m[1], b: true } : { t: part.replace(/\*\*/g, ""), b: false });
+    });
+    return out;
+  }
+
+  // Текст блока → абзацы, пункты списка, подзаголовки, строки таблиц (как в renderBody, но для холста).
+  function pdfBodyItems(text, kind) {
+    const items = [];
+    let para = [];
+    const flush = () => { if (para.length) { items.push({ k: kind || "p", runs: pdfRuns(para.join(" ")) }); para = []; } };
+    for (const raw of String(text || "").split("\n")) {
+      const line = raw.replace(/\s+$/, "");
+      if (!line.trim() || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); continue; }
+      if (/^\s*\|.*\|/.test(line)) {
+        flush();
+        if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line)) continue;
+        items.push({ k: "li", runs: pdfRuns(line.replace(/^\s*\||\|\s*$/g, "").split("|").map((c) => c.trim()).join(" · ")) });
+        continue;
+      }
+      let m = line.match(/^\s*#{1,6}\s+(.*)$/);
+      if (m) { flush(); items.push({ k: "h3", runs: pdfRuns(m[1].replace(/[#\s]+$/, "")) }); continue; }
+      m = line.match(/^(\s*)(?:[-*•–—]|\d+[.)])\s+(.*)$/);
+      if (m) { flush(); items.push({ k: m[1].length >= 2 ? "sub" : "li", runs: pdfRuns(m[2]) }); continue; }
+      para.push(line.trim());
+    }
+    flush();
+    return items;
+  }
+
+  // Весь разбор → список элементов для вёрстки страниц.
+  function pdfItems(doc) {
+    const items = [{ k: "brand", runs: [{ t: "LIT CRITIC", b: true }] }, { k: "h1", runs: [{ t: doc.title, b: true }] }];
+    if (doc.meta) items.push({ k: "meta", runs: [{ t: doc.meta, b: false }] });
+    const main = parseAnalysis(doc.text || "");
+    if (main.intro.trim()) {
+      items.push({ k: "h2", runs: [{ t: "Резюме", b: true }] });
+      items.push(...pdfBodyItems(main.intro, "summary"));
+    }
+    const blocks = main.blocks.concat(doc.critics ? parseAnalysis(doc.critics, STEP2_FROM).blocks : []);
+    for (const b of blocks) {
+      const def = BLOCKS.find((x) => x.n === b.n);
+      items.push({ k: "h2", runs: [{ t: b.n + ".  " + (def ? def.name : ""), b: true }] });
+      items.push(...pdfBodyItems(b.body));
+    }
+    if (doc.note) items.push(...pdfBodyItems(doc.note, "note"));
+    return items;
+  }
+
+  // Страницы-картинки JPEG → файл PDF 1.4 (каждая страница — одна картинка во весь лист).
+  function buildPdf(pages, pageW, pageH) {
+    const enc = new TextEncoder();
+    const parts = [];
+    let len = 0;
+    const offsets = [];
+    const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offsets[n] = len; push(n + " 0 obj\n"); body(); push("\nendobj\n"); };
+    push("%PDF-1.4\n");
+    push(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    const pageIds = pages.map((p, i) => 3 + i * 3);
+    obj(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
+    obj(2, () => push(`<< /Type /Pages /Kids [${pageIds.map((id) => id + " 0 R").join(" ")}] /Count ${pages.length} >>`));
+    pages.forEach((p, i) => {
+      const id = pageIds[i];
+      const draw = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im0 Do Q`;
+      obj(id, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`));
+      obj(id + 1, () => push(`<< /Length ${enc.encode(draw).length} >>\nstream\n${draw}\nendstream`));
+      obj(id + 2, () => {
+        push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.data.length} >>\nstream\n`);
+        push(p.data);
+        push("\nendstream");
+      });
+    });
+    const count = 3 + pages.length * 3;
+    const xref = len;
+    let table = `xref\n0 ${count}\n0000000000 65535 f \n`;
+    for (let n = 1; n < count; n++) table += String(offsets[n]).padStart(10, "0") + " 00000 n \n";
+    push(table);
+    push(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(len);
+    let at = 0;
+    for (const b of parts) { out.set(b, at); at += b.length; }
+    return out;
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { STEP2_FROM, mmss, CRITICS_PROMPT, criticsUserPrompt, rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
+    module.exports = { pdfRuns, pdfBodyItems, pdfItems, buildPdf, STEP2_FROM, mmss, CRITICS_PROMPT, criticsUserPrompt, rankModels, modelUnavailable, pickBest, settingsFrom, MASK_SVG, parseAnalysis, renderBody, buildRequest, friendlyError, readError, headerOf, BLOCKS, DEFAULTS, PROVIDERS, PROVIDER_ORDER, SYSTEM_PROMPT, userPrompt };
   }
   if (typeof document === "undefined") return;
 
@@ -1014,29 +1107,143 @@
     });
   }
 
-  /* PDF: чистый вид для печати; браузер сохраняет его в PDF («Сохранить как PDF» / «Поделиться») */
-  function printHtml(cur) {
-    const main = parseAnalysis(cur.text || "");
-    const crit = cur.critics && cur.critics.text ? parseAnalysis(cur.critics.text, STEP2_FROM) : { intro: "", blocks: [] };
-    const name = (n) => { const b = BLOCKS.find((x) => x.n === n); return b ? b.name : ""; };
-    const sec = (b) => `<section class="pv-block"><h2><span class="pv-n">${b.n}</span>${esc(name(b.n))}</h2>${renderBody(b.body)}</section>`;
-    return `<header class="pv-head"><div class="pv-brand">Lit Critic</div><h1>${esc(cur.title)}</h1>
-        <div class="pv-meta">${esc([cur.model, fmtDate(cur.date)].filter(Boolean).join(" · "))}${cur.truncated ? " · ответ оборван" : ""}</div></header>` +
-      (main.intro.trim() ? `<section class="pv-block pv-summary"><h2>Резюме</h2>${renderBody(main.intro)}</section>` : "") +
-      main.blocks.map(sec).join("") + crit.blocks.map(sec).join("") +
-      (cur.sampleNote ? `<p class="pv-note">${esc(cur.sampleNote).replace(/\n/g, "<br>")}</p>` : "") +
-      `<footer class="pv-foot">Lit Critic · kuzmmamar.github.io/Lit-critic</footer>`;
+  /* PDF: страницы рисуются на холсте и собираются в файл (buildPdf). Печать браузера не нужна —
+     в приложении на экране «Домой» на iPhone она не работает. */
+  const PDF_W = 595, PDF_H = 842, PDF_SCALE = 2;
+  function pdfDoc(cur) {
+    return { title: String(cur.title || ""), meta: [cur.model, fmtDate(cur.date)].filter(Boolean).join(" · ") + (cur.truncated ? " · ответ оборван" : ""),
+      text: cur.text || "", critics: cur.critics && cur.critics.text ? cur.critics.text : "", note: cur.sampleNote || "" };
   }
-  function exportPdf(cur) {
+  function pdfFileName(title) {
+    return ("Lit Critic — " + String(title).replace(/[«»"/\\:*?<>|]/g, "").replace(/\s+/g, " ").trim()).slice(0, 120) + ".pdf";
+  }
+  async function renderPdf(cur) {
+    const css = getComputedStyle(document.documentElement);
+    const col = (v) => css.getPropertyValue(v).trim();
+    const C = { paper: col("--print-paper"), ink: col("--print-ink"), soft: col("--print-soft"), muted: col("--print-muted"),
+      gold: col("--print-gold"), rule: col("--print-rule"), goldSoft: col("--print-gold-soft") };
+    const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+    const ST = {
+      brand: { size: 8.5, lh: 13, w: 700, color: C.gold, before: 0, after: 2 },
+      h1: { size: 21, lh: 26, w: 700, color: C.ink, before: 0, after: 4 },
+      meta: { size: 9.5, lh: 14, w: 400, color: C.muted, before: 0, after: 16, rule: true },
+      h2: { size: 13.5, lh: 18, w: 700, color: C.ink, before: 14, after: 6 },
+      h3: { size: 11.5, lh: 16, w: 700, color: C.ink, before: 6, after: 3 },
+      p: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 7 },
+      summary: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 0, box: true },
+      li: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 4, indent: 14, bullet: "•" },
+      sub: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 4, indent: 28, bullet: "–" },
+      note: { size: 8.5, lh: 12.5, w: 400, color: C.muted, before: 0, after: 4 },
+    };
+    const M = { l: 50, r: 50, t: 56, b: 58 };
+    const width = PDF_W - M.l - M.r;
+    const canvas = document.createElement("canvas");
+    canvas.width = PDF_W * PDF_SCALE; canvas.height = PDF_H * PDF_SCALE;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(PDF_SCALE, PDF_SCALE);
+    ctx.textBaseline = "alphabetic";
+    const font = (st, bold) => `${bold ? 700 : st.w} ${st.size}px ${family}`;
+    const wrap = (runs, st, maxW) => {
+      const words = [];
+      runs.forEach((r) => r.t.split(/(\s+)/).forEach((w) => { if (w) words.push({ t: w, b: r.b || st.w >= 700 }); }));
+      const lines = [];
+      let line = [], lineW = 0;
+      for (const w of words) {
+        ctx.font = font(st, w.b);
+        const ww = ctx.measureText(w.t).width;
+        if (/^\s+$/.test(w.t)) { if (line.length) { line.push({ ...w, w: ww }); lineW += ww; } continue; }
+        if (lineW + ww > maxW && line.length) {
+          while (line.length && /^\s+$/.test(line[line.length - 1].t)) line.pop();
+          lines.push(line); line = []; lineW = 0;
+        }
+        line.push({ ...w, w: ww }); lineW += ww;
+      }
+      while (line.length && /^\s+$/.test(line[line.length - 1].t)) line.pop();
+      if (line.length) lines.push(line);
+      return lines;
+    };
+    const pages = [];
+    let y = 0, pageNo = 0;
+    const footer = () => {
+      ctx.font = `400 8px ${family}`; ctx.fillStyle = C.muted;
+      ctx.fillText("Lit Critic · " + cur.title, M.l, PDF_H - 30);
+      const n = String(pageNo); ctx.fillText(n, PDF_W - M.r - ctx.measureText(n).width, PDF_H - 30);
+    };
+    const finish = async () => {
+      footer();
+      const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.86));
+      pages.push({ w: canvas.width, h: canvas.height, data: new Uint8Array(await blob.arrayBuffer()) });
+    };
+    const newPage = () => { pageNo++; ctx.fillStyle = C.paper; ctx.fillRect(0, 0, PDF_W, PDF_H); y = M.t; };
+    newPage();
+    const items = pdfItems(pdfDoc(cur));
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const st = ST[it.k] || ST.p;
+      const x = M.l + (st.indent || 0) + (st.box ? 10 : 0);
+      const lines = wrap(it.runs, st, width - (st.indent || 0) - (st.box ? 20 : 0));
+      const keep = it.k === "h2" || it.k === "h3" ? st.lh * lines.length + 3 * ST.p.lh : st.lh;   // заголовок не остаётся один внизу
+      if (y > M.t) y += st.before;
+      if (y + keep > PDF_H - M.b) { await finish(); newPage(); }
+      for (let j = 0; j < lines.length; j++) {
+        if (y + st.lh > PDF_H - M.b) { await finish(); newPage(); }
+        if (st.box) {
+          ctx.fillStyle = C.goldSoft; ctx.fillRect(M.l, y - 2, width, st.lh + (j === lines.length - 1 ? 6 : 0));
+          ctx.fillStyle = C.gold; ctx.fillRect(M.l, y - 2, 2.5, st.lh + (j === lines.length - 1 ? 6 : 0));
+        }
+        let cx = x;
+        if (j === 0 && st.bullet) { ctx.font = font(st, false); ctx.fillStyle = C.gold; ctx.fillText(st.bullet, x - 10, y + st.size); }
+        for (const w of lines[j]) { ctx.font = font(st, w.b); ctx.fillStyle = w.b ? C.ink : st.color; ctx.fillText(w.t, cx, y + st.size); cx += w.w; }
+        y += st.lh;
+      }
+      if (st.box && items[i + 1] && items[i + 1].k === "summary" && y + 6 < PDF_H - M.b) {   // промежуток между абзацами резюме — внутри подложки
+        ctx.fillStyle = C.goldSoft; ctx.fillRect(M.l, y + 4, width, 6);
+        ctx.fillStyle = C.gold; ctx.fillRect(M.l, y + 4, 2.5, 6);
+        y += 6;
+      } else y += st.box ? 10 : st.after;
+      if (st.rule) { ctx.fillStyle = C.gold; ctx.fillRect(M.l, y - 8, width, 1.2); }
+    }
+    await finish();
+    return buildPdf(pages, PDF_W, PDF_H);
+  }
+
+  let pdfBusy = false;
+  async function exportPdf(cur) {
     if (!cur || !(cur.text || "").trim()) { toast("Нечего сохранять"); return; }
-    let pv = $("printView");
-    if (!pv) { pv = document.createElement("div"); pv.id = "printView"; document.body.appendChild(pv); }
-    pv.innerHTML = printHtml(cur);
-    const old = document.title;
-    document.title = "Lit Critic — " + String(cur.title).replace(/[«»"/\\:*?<>|]/g, "").trim();
-    const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
-    window.addEventListener("afterprint", restore);
-    if (typeof window.print === "function") window.print(); else toast("Печать недоступна в этом браузере");
+    if (pdfBusy) return;
+    pdfBusy = true;
+    toast("Готовлю PDF…");
+    try {
+      const bytes = await renderPdf(cur);
+      const file = new File([bytes], pdfFileName(cur.title), { type: "application/pdf" });
+      window.__lastPdf = file;
+      if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) showPdfReady(file);
+      else downloadFile(file);
+    } catch (e) {
+      toast("Не удалось собрать PDF");
+    } finally { pdfBusy = false; }
+  }
+  function downloadFile(file) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast("PDF сохранён: " + file.name);
+  }
+  // После сборки нужно новое нажатие: iPhone разрешает «Поделиться» только сразу после касания.
+  function showPdfReady(file) {
+    let bar = $("pdfReady");
+    if (!bar) { bar = document.createElement("div"); bar.id = "pdfReady"; bar.className = "pdf-ready"; document.body.appendChild(bar); }
+    bar.innerHTML = `<div class="pdf-ready-text">PDF готов · ${esc(file.name.replace(/\.pdf$/, ""))}</div>
+      <div class="pdf-ready-actions"><button type="button" class="btn-primary" data-act="pdf-share">Сохранить или отправить</button>
+      <button type="button" class="btn-ghost" data-act="pdf-close">Закрыть</button></div>`;
+    bar.hidden = false;
+    bar.onclick = (ev) => {
+      const b = ev.target.closest("[data-act]");
+      if (!b) return;
+      if (b.dataset.act === "pdf-share") navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, "") }).catch(() => {});
+      bar.hidden = true;
+    };
   }
 
   function viewHistory() {
@@ -1105,7 +1312,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 27. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 28. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {

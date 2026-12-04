@@ -46,7 +46,6 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chrome())
         page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme="dark")
-        page.add_init_script("window.__printed = 0; window.print = () => { window.__printed++; };")   # системное окно печати не открываем
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: m.type == "error" and "status of 40" not in m.text and errors.append(m.text))  # 401 вызываем сами
 
@@ -140,11 +139,19 @@ def main() -> None:
         page.reload()                                       # история переживает перезапуск
         page.locator(".tab-item[data-tab=history]").click()
         expect(mine).to_have_count(1)
-        mine.locator("[data-act=pdf-hist]").click()                      # PDF прямо из карточки истории
-        assert page.evaluate("window.__printed") == 1
-        expect(page.locator("#printView h1")).to_contain_text("Пастернак Доктор Живаго")
-        expect(page.locator("#printView .pv-block")).to_have_count(11)
-        page.evaluate("window.__printed = 0")
+        # PDF из карточки истории, как на iPhone: файл готовится, затем отдельное нажатие «Поделиться»
+        page.evaluate("""() => { window.__shared = null;
+            navigator.canShare = (d) => !!(d && d.files && d.files.length);
+            navigator.share = (d) => { window.__shared = { name: d.files[0].name, type: d.files[0].type, size: d.files[0].size }; return Promise.resolve(); }; }""")
+        mine.locator("[data-act=pdf-hist]").click()
+        expect(page.locator("#pdfReady")).to_be_visible()
+        page.screenshot(path=str(SHOTS / "4c-pdf-ready.png"))
+        page.get_by_role("button", name="Сохранить или отправить").click()
+        shared = page.evaluate("window.__shared")
+        assert shared and shared["type"] == "application/pdf" and shared["size"] > 50000, shared
+        assert "Пастернак Доктор Живаго" in shared["name"], shared
+        expect(page.locator("#pdfReady")).to_be_hidden()
+        page.evaluate("() => { delete navigator.canShare; delete navigator.share; }")
         page.get_by_role("button", name="Удалить").click()
         page.get_by_role("button", name="Точно?").click()
         expect(mine).to_have_count(0)
@@ -154,19 +161,15 @@ def main() -> None:
         expect(page.locator("#block-0.summary-card")).to_be_visible()
         expect(page.locator("#tail .note").first).to_contain_text("Gemini")
         page.screenshot(path=str(SHOTS / "4b-sample.png"))
-        # PDF: кнопка в отчёте собирает чистый вид для печати — резюме и все 10 блоков — и вызывает печать
-        page.get_by_role("button", name="PDF").click()
-        assert page.evaluate("window.__printed") == 1
-        pv = page.locator("#printView")
-        expect(pv.locator("h1")).to_contain_text("Идиот")
-        expect(pv.locator(".pv-block")).to_have_count(11)
-        expect(pv.locator(".pv-summary")).to_contain_text("Мышкин")
-        page.emulate_media(media="print")
-        expect(pv).to_be_visible()
-        expect(page.locator("#mainView")).to_be_hidden()                 # при печати интерфейса не видно
-        page.pdf(path=str(SHOTS / "sample.pdf"), format="A4", print_background=True)
-        page.emulate_media(media="screen")
-        expect(pv).to_be_hidden()
+        # PDF: на компьютере (нет «Поделиться» с файлами) файл просто скачивается
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="PDF").click()
+        pdf_path = SHOTS / "sample.pdf"
+        dl.value.save_as(str(pdf_path))
+        data = pdf_path.read_bytes()
+        assert data.startswith(b"%PDF-1.4") and data.rstrip().endswith(b"%%EOF"), "получился настоящий PDF"
+        assert dl.value.suggested_filename.startswith("Lit Critic — "), dl.value.suggested_filename
+        assert data.count(b"/Type /Page ") >= 5, "разбор занял несколько страниц"
         page.get_by_role("button", name="Новый разбор").click()
 
         # Ошибка ключа показывается понятным текстом

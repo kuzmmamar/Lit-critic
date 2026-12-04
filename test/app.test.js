@@ -291,3 +291,28 @@ test("в образцах роли и сюжеты — из реестра, бе
     }
   }
 });
+
+test("PDF: разбор раскладывается на резюме и блоки, жирный текст сохраняется", () => {
+  const items = app.pdfItems({ title: "Онегин", meta: "Gemini", text: fixtureMain, critics: fixtureCritics, note: "пометка" });
+  const heads = items.filter((x) => x.k === "h2").map((x) => x.runs[0].t);
+  assert.strictEqual(heads[0], "Резюме");
+  assert.strictEqual(heads.length, 11, "резюме и 10 блоков");
+  assert.ok(items.some((x) => x.k === "summary"));
+  assert.ok(items.some((x) => x.k === "li"));
+  assert.strictEqual(items[items.length - 1].k, "note");
+  assert.deepStrictEqual(app.pdfRuns("Архетип: **Ленский** и *мысль*"), [{ t: "Архетип: ", b: false }, { t: "Ленский", b: true }, { t: " и мысль", b: false }]);
+});
+
+test("PDF: файл собран правильно — заголовок, страницы, таблица смещений", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+  const pdf = app.buildPdf([{ w: 10, h: 14, data: jpeg }, { w: 10, h: 14, data: jpeg }], 595, 842);
+  const text = Buffer.from(pdf).toString("latin1");
+  assert.ok(text.startsWith("%PDF-1.4"));
+  assert.ok(text.trimEnd().endsWith("%%EOF"));
+  assert.match(text, /\/Count 2/);
+  const xref = Number(text.match(/startxref\n(\d+)/)[1]);
+  assert.strictEqual(text.slice(xref, xref + 4), "xref");
+  const offs = text.slice(xref).match(/^(\d{10}) 00000 n $/gm).map((l) => Number(l.slice(0, 10)));
+  assert.strictEqual(offs.length, 8, "каталог, список страниц и по три объекта на страницу");
+  offs.forEach((o, i) => assert.strictEqual(text.slice(o, o + String(i + 1).length + 6), `${i + 1} 0 obj`, "смещение объекта " + (i + 1)));
+});
