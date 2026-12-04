@@ -89,7 +89,7 @@ test("разметка экранирует HTML из ответа модели"
 test("списки, жирные имена и таблица превращаются в HTML", () => {
   const p = app.parseAnalysis(fixtureMain);
   assert.match(app.renderBody(p.blocks[2].body), /<strong>Владимир Ленский<\/strong>/);
-  assert.match(app.renderBody(p.blocks[6].body), /<ul><li>Сюжет 31/);
+  assert.match(app.renderBody(p.blocks[6].body), /<ul><li>«Испытание верности себе»/);
   const table = app.renderBody("| Место | Адрес |\n|---|---|\n| Дом | Мойка, 12 |");
   assert.match(table, /<table>/);
   assert.match(table, /<th>Место<\/th>/);
@@ -245,4 +245,48 @@ test("схема в коде совпадает с документом docs/sch
   const fromDoc = block.replace(/^\s*```text\n/, "").replace(/\n```\s*$/, "").trim();
   assert.strictEqual(fromDoc, app.SYSTEM_PROMPT.trim(),
     "Системная инструкция в app.js и docs/scheme.md разошлась. Правьте обе вместе.");
+});
+
+test("реестры ролей и сюжетов из docs/registry стоят в инструкции целиком", () => {
+  const reg = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs", "registry", f), "utf8"));
+  const roles = reg("character-roles.json").roles;
+  const plots = reg("literary-plots.json");
+  assert.strictEqual(roles.length, 12);
+  assert.strictEqual(plots.plots.length, 42);
+  assert.strictEqual(plots.families.length, 7);
+  for (const r of roles) assert.ok(app.SYSTEM_PROMPT.includes(`- ${r.title} — ${r.description}`), "роль " + r.id);
+  for (const f of plots.families) assert.ok(app.SYSTEM_PROMPT.includes(`\n${f.title}:\n`), "семейство " + f.id);
+  for (const p of plots.plots) assert.ok(app.SYSTEM_PROMPT.includes(`- ${p.title} — ${p.description}`), "сюжет " + p.id);
+  assert.ok(!/^\d+\) /m.test(app.SYSTEM_PROMPT), "номеров ролей и сюжетов в инструкции нет");
+  assert.ok(!/plot_ids/.test(app.SYSTEM_PROMPT));
+  for (const k of Object.keys(plots.classification_roles)) assert.ok(app.SYSTEM_PROMPT.includes(`- ${k}: `), k);
+  assert.match(app.SYSTEM_PROMPT, /9\. РЕЕСТРЫ: роли персонажей и сюжеты бери только из реестров ниже/);
+});
+
+test("в образцах роли и сюжеты — из реестра, без номеров", () => {
+  const reg = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs", "registry", f), "utf8"));
+  const plots = reg("literary-plots.json");
+  const titles = new Map(plots.plots.map((p) => [p.title, p]));
+  const fam = new Map(plots.families.map((f) => [f.id, f.title]));
+  const roles = new Set(reg("character-roles.json").roles.map((r) => r.title));
+  const dir = path.join(__dirname, "..", "docs", "reports");
+  for (const x of JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"))) {
+    const md = fs.readFileSync(path.join(dir, x.file), "utf8");
+    assert.ok(!/\(роль \d|Сюжет \d|plot_ids/.test(md), x.file + ": номеров нет");
+    const items = [...md.matchAll(/^- «([^»]+)» \(семейство «([^»]+)»\)/gm)];
+    assert.ok(items.length >= 3, x.file + ": сюжеты найдены");
+    for (const m of items) {
+      const p = titles.get(m[1]);
+      assert.ok(p, `${x.file}: сюжета «${m[1]}» нет в реестре`);
+      assert.strictEqual(m[2], fam.get(p.family_id), `${x.file}: семейство «${m[1]}»`);
+    }
+    const traj = md.split("Сюжетная траектория:")[1].trim().split("\n")[0].split(" → ");
+    for (const t of traj) assert.ok(titles.has(t), `${x.file}: в траектории «${t}»`);
+    const byLength = [...roles].sort((p, q) => q.length - p.length);
+    for (const m of md.matchAll(/^Роль в романе: (.+)$/gm)) {
+      let rest = m[1].replace(/ — сопротагонист\S* рядом с \S+/g, "");
+      for (const r of byLength) rest = rest.split(r).join("");
+      assert.match(rest, /^[,\s]*$/, `${x.file}: роль не из реестра — «${m[1]}»`);
+    }
+  }
 });
