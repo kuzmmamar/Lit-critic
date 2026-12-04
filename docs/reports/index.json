@@ -5,7 +5,8 @@
     "author": "Антон Чехов",
     "source": "https://share.gemini.google/DU94iDPelkBW",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "dostoevsky-besy.md",
@@ -13,7 +14,8 @@
     "author": "Фёдор Достоевский",
     "source": "https://share.gemini.google/YNVDPa3KaAmA",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "dostoevsky-bratya-karamazovy.md",
@@ -21,7 +23,8 @@
     "author": "Фёдор Достоевский",
     "source": "https://share.gemini.google/jCEt5bdH3tr7",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "dostoevsky-idiot.md",
@@ -29,7 +32,8 @@
     "author": "Фёдор Достоевский",
     "source": "https://share.gemini.google/n9c9OvYbUHNl",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "pasternak-doktor-zhivago.md",
@@ -37,7 +41,8 @@
     "author": "Борис Пастернак",
     "source": "https://share.gemini.google/NDfY10SdUFgm",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Не сверен: текста нет в открытом доступе"
   },
   {
     "file": "pushkin-evgenii-onegin.md",
@@ -45,7 +50,8 @@
     "author": "Александр Пушкин",
     "source": "https://share.gemini.google/OH47Vw4aPsho",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "pushkin-kapitanskaya-dochka.md",
@@ -53,7 +59,8 @@
     "author": "Александр Пушкин",
     "source": "",
     "provider": "Claude",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "tolstoy-anna-karenina.md",
@@ -61,7 +68,8 @@
     "author": "Лев Толстой",
     "source": "https://share.gemini.google/Gxd8vK3Ikdw9",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "tolstoy-voina-i-mir.md",
@@ -69,7 +77,8 @@
     "author": "Лев Толстой",
     "source": "https://share.gemini.google/T7kqVjOsDi4j",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   },
   {
     "file": "tolstoy-voskresenie.md",
@@ -77,6 +86,7 @@
     "author": "Лев Толстой",
     "source": "https://share.gemini.google/Oh1fHyFsH64A",
     "provider": "Gemini",
-    "date": "2026-12-04"
+    "date": "2026-12-04",
+    "check": "Цитаты сверены с текстом"
   }
 ]

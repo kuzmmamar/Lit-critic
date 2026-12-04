@@ -990,7 +990,7 @@
           <button type="button" class="hist-open" data-act="open-sample" data-file="${esc(x.file)}">
             <span class="tag">${esc(x.provider || "Gemini")} · образец</span>
             <div class="card-title">${esc(x.author ? x.author + " — «" + x.title + "»" : x.title)}</div>
-            <div class="meta-line">Исправлен по правилам · с изданием не сверен</div>
+            <div class="meta-line">${esc(x.check || "Исправлен по правилам")}</div>
           </button>
         </div>`).join("");
   }
@@ -1060,7 +1060,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 25. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 26. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
