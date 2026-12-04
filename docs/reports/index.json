@@ -48,6 +48,14 @@
     "date": "2026-12-04"
   },
   {
+    "file": "pushkin-kapitanskaya-dochka.md",
+    "title": "Капитанская дочка",
+    "author": "Александр Пушкин",
+    "source": "",
+    "provider": "Claude",
+    "date": "2026-12-04"
+  },
+  {
     "file": "tolstoy-anna-karenina.md",
     "title": "Анна Каренина",
     "author": "Лев Толстой",

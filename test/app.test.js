@@ -28,7 +28,7 @@ test("образцы из docs/reports: у каждого резюме, 1–7 и
   assert.ok(list.length >= 1);
   for (const x of list) {
     const md = fs.readFileSync(path.join(dir, x.file), "utf8");
-    assert.match(md, /^> .*Gemini/m, x.file + ": помечен как ответ Gemini");
+    assert.match(md, /^> Разбор (сделан в Gemini|написан Claude)/m, x.file + ": указано, кто писал разбор");
     assert.match(md, /^> Проверка/m, x.file + ": есть пометка о проверке");
     const body = md.slice(md.indexOf("### EXECUTIVE SUMMARY"));
     const cut = body.indexOf("### 8.");
@@ -284,8 +284,9 @@ test("в образцах роли и сюжеты — из реестра, бе
     for (const t of traj) assert.ok(titles.has(t), `${x.file}: в траектории «${t}»`);
     const byLength = [...roles].sort((p, q) => q.length - p.length);
     for (const m of md.matchAll(/^Роль в романе: (.+)$/gm)) {
-      let rest = m[1].replace(/ — сопротагонист\S* рядом с \S+/g, "");
+      let rest = m[1];
       for (const r of byLength) rest = rest.split(r).join("");
+      rest = rest.replace(/ — [^,]*/g, "");   // пояснение: к кому или к какой линии относится роль
       assert.match(rest, /^[,\s]*$/, `${x.file}: роль не из реестра — «${m[1]}»`);
     }
   }

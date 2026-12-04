@@ -984,11 +984,11 @@
   }
   function samplesHtml() {
     if (!samples || !samples.length) return "";
-    return `<div class="section-head"><h2>Образцы</h2><span>Gemini · ${samples.length}</span></div>` +
+    return `<div class="section-head"><h2>Образцы</h2><span>${samples.length}</span></div>` +
       samples.map((x) =>
         `<div class="card hist-card">
           <button type="button" class="hist-open" data-act="open-sample" data-file="${esc(x.file)}">
-            <span class="tag">Gemini · образец</span>
+            <span class="tag">${esc(x.provider || "Gemini")} · образец</span>
             <div class="card-title">${esc(x.author ? x.author + " — «" + x.title + "»" : x.title)}</div>
             <div class="meta-line">Исправлен по правилам · с изданием не сверен</div>
           </button>
@@ -1313,7 +1313,7 @@
         return r.text();
       }).then((md) => {
         const sp = splitSample(md);
-        state.current = { id: "sample:" + x.file, title: (x.author ? x.author + " — " : "") + "«" + x.title + "»", text: sp.text, model: "Gemini · образец",
+        state.current = { id: "sample:" + x.file, title: (x.author ? x.author + " — " : "") + "«" + x.title + "»", text: sp.text, model: (x.provider || "Gemini") + " · образец",
           date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
           critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
         state.tab = "analyze"; render(); window.scrollTo(0, 0);

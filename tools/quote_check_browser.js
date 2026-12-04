@@ -10,7 +10,7 @@
 const WORKS = {
   "chekhov-vishnevyi-sad.md": 472, "pushkin-evgenii-onegin.md": 436, "tolstoy-anna-karenina.md": 1099,
   "tolstoy-voina-i-mir.md": 11, "tolstoy-voskresenie.md": 1462, "dostoevsky-besy.md": 1544,
-  "dostoevsky-idiot.md": 94, "dostoevsky-bratya-karamazovy.md": 1199,
+  "dostoevsky-idiot.md": 94, "dostoevsky-bratya-karamazovy.md": 1199, "pushkin-kapitanskaya-dochka.md": 107,
 };
 const REPORTS = "https://kuzmmamar.github.io/Lit-critic/docs/reports/";
 
