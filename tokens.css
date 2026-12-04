@@ -63,5 +63,14 @@
   --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.45);
   --glow-gold: 0 0 12px rgba(212, 175, 106, 0.65);
   --ease: cubic-bezier(0.22, 0.9, 0.3, 1);
+
+  /* Печать и PDF: светлая бумага, тот же характер — кремовый текст становится почти чёрным, золото темнее */
+  --print-paper: #FFFFFF;
+  --print-ink: #1B1813;
+  --print-soft: #3A352D;
+  --print-muted: #7A7368;
+  --print-gold: #9A7634;
+  --print-rule: #E2DACB;
+  --print-gold-soft: #F6EFE1;
   --fast: 0.14s;
 }

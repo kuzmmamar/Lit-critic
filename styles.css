@@ -327,3 +327,27 @@ textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: 
 /* ---------- Резюме над блоками ---------- */
 .summary-card { border-color: rgba(212, 175, 106, 0.38); scroll-margin-top: calc(var(--topbar-h, 56px) + 52px); }
 .summary-card .block-name { margin: 2px 0 10px; }
+
+/* ===== PDF: вид для печати. На экране скрыт, при печати виден только он ===== */
+#printView { display: none; }
+@media print {
+  @page { size: A4; margin: 18mm 16mm 20mm; }
+  html, body { background: var(--print-paper) !important; color: var(--print-ink); }
+  body > *:not(#printView) { display: none !important; }
+  #printView { display: block; font-family: var(--font); font-size: 11pt; line-height: 1.5; color: var(--print-ink); }
+  .pv-head { border-bottom: 1.5pt solid var(--print-gold); padding-bottom: 10pt; margin-bottom: 14pt; }
+  .pv-brand { font-size: 9pt; letter-spacing: 0.14em; text-transform: uppercase; color: var(--print-gold); font-weight: 600; }
+  .pv-head h1 { font-size: 20pt; line-height: 1.2; margin: 4pt 0 4pt; }
+  .pv-meta { font-size: 9.5pt; color: var(--print-muted); }
+  .pv-block { margin: 0 0 12pt; }
+  .pv-block h2 { font-size: 13pt; margin: 14pt 0 6pt; color: var(--print-ink); break-after: avoid; page-break-after: avoid; }
+  .pv-n { display: inline-block; min-width: 1.6em; color: var(--print-gold); }
+  .pv-summary { background: var(--print-gold-soft); border-left: 3pt solid var(--print-gold); padding: 6pt 10pt; }
+  .pv-summary h2 { margin-top: 2pt; }
+  #printView p, #printView li { color: var(--print-soft); orphans: 3; widows: 3; }
+  #printView strong { color: var(--print-ink); }
+  #printView table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 6pt 0; }
+  #printView th, #printView td { border: 0.5pt solid var(--print-rule); padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  .pv-note { font-size: 8.5pt; color: var(--print-muted); border-top: 0.5pt solid var(--print-rule); padding-top: 6pt; margin-top: 14pt; }
+  .pv-foot { font-size: 8pt; color: var(--print-muted); margin-top: 16pt; text-align: center; }
+}

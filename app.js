@@ -929,6 +929,7 @@
     }
     const hasText = Boolean(cur.text && cur.text.trim());
     return (hasText ? '<button type="button" class="btn-primary" data-act="copy">Скопировать</button>' : "") +
+      (hasText && cur.status !== "thinking" && cur.status !== "streaming" ? '<button type="button" class="btn-ghost" data-act="pdf">PDF</button>' : "") +
       (hasText && navigator.share ? '<button type="button" class="btn-ghost" data-act="share">Поделиться</button>' : "") +
       (cur.status === "error" || cur.status === "stopped" ? '<button type="button" class="btn-ghost" data-act="retry">Повторить</button>' : "") +
       '<button type="button" class="btn-ghost" data-act="new">Новый разбор</button>';
@@ -992,7 +993,50 @@
             <div class="card-title">${esc(x.author ? x.author + " — «" + x.title + "»" : x.title)}</div>
             <div class="meta-line">${esc(x.check || "Исправлен по правилам")}</div>
           </button>
+          <button type="button" class="btn-ghost" data-act="pdf-sample" data-file="${esc(x.file)}" aria-label="Сохранить в PDF">PDF</button>
         </div>`).join("");
+  }
+
+  function histCur(h) {
+    return { id: h.id, title: h.title, text: h.text, model: h.model, date: h.date, status: "done", error: "", truncated: Boolean(h.truncated),
+      critics: h.critics ? { text: h.critics, status: "done", error: "" } : null };
+  }
+  function sampleCur(x) {
+    const load = x.md ? Promise.resolve(x.md) : fetch("docs/reports/" + encodeURIComponent(x.file), { cache: "no-cache" }).then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.text();
+    }).then((md) => (x.md = md));
+    return load.then((md) => {
+      const sp = splitSample(md);
+      return { id: "sample:" + x.file, title: (x.author ? x.author + " — " : "") + "«" + x.title + "»", text: sp.text, model: (x.provider || "Gemini") + " · образец",
+        date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
+        critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
+    });
+  }
+
+  /* PDF: чистый вид для печати; браузер сохраняет его в PDF («Сохранить как PDF» / «Поделиться») */
+  function printHtml(cur) {
+    const main = parseAnalysis(cur.text || "");
+    const crit = cur.critics && cur.critics.text ? parseAnalysis(cur.critics.text, STEP2_FROM) : { intro: "", blocks: [] };
+    const name = (n) => { const b = BLOCKS.find((x) => x.n === n); return b ? b.name : ""; };
+    const sec = (b) => `<section class="pv-block"><h2><span class="pv-n">${b.n}</span>${esc(name(b.n))}</h2>${renderBody(b.body)}</section>`;
+    return `<header class="pv-head"><div class="pv-brand">Lit Critic</div><h1>${esc(cur.title)}</h1>
+        <div class="pv-meta">${esc([cur.model, fmtDate(cur.date)].filter(Boolean).join(" · "))}${cur.truncated ? " · ответ оборван" : ""}</div></header>` +
+      (main.intro.trim() ? `<section class="pv-block pv-summary"><h2>Резюме</h2>${renderBody(main.intro)}</section>` : "") +
+      main.blocks.map(sec).join("") + crit.blocks.map(sec).join("") +
+      (cur.sampleNote ? `<p class="pv-note">${esc(cur.sampleNote).replace(/\n/g, "<br>")}</p>` : "") +
+      `<footer class="pv-foot">Lit Critic · kuzmmamar.github.io/Lit-critic</footer>`;
+  }
+  function exportPdf(cur) {
+    if (!cur || !(cur.text || "").trim()) { toast("Нечего сохранять"); return; }
+    let pv = $("printView");
+    if (!pv) { pv = document.createElement("div"); pv.id = "printView"; document.body.appendChild(pv); }
+    pv.innerHTML = printHtml(cur);
+    const old = document.title;
+    document.title = "Lit Critic — " + String(cur.title).replace(/[«»"/\\:*?<>|]/g, "").trim();
+    const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
+    window.addEventListener("afterprint", restore);
+    if (typeof window.print === "function") window.print(); else toast("Печать недоступна в этом браузере");
   }
 
   function viewHistory() {
@@ -1011,6 +1055,7 @@
             <div class="card-title">${esc(h.title)}</div>
             <div class="meta-line">${esc(h.model || "")}${h.truncated ? " · оборван" : ""}</div>
           </button>
+          <button type="button" class="btn-ghost" data-act="pdf-hist" data-id="${esc(h.id)}" aria-label="Сохранить в PDF">PDF</button>
           <button type="button" class="btn-ghost" data-act="del" data-id="${esc(h.id)}">Удалить</button>
         </div>`).join("") + samplesHtml();
   }
@@ -1060,7 +1105,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 26. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 27. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -1300,24 +1345,21 @@
       const h = state.history.find((x) => x.id === el.dataset.id);
       if (!h) return;
       if (busy()) { toast("Дождитесь конца текущего разбора"); return; }
-      state.current = { id: h.id, title: h.title, text: h.text, model: h.model, date: h.date, status: "done", error: "", truncated: Boolean(h.truncated),
-        critics: h.critics ? { text: h.critics, status: "done", error: "" } : null };
+      state.current = histCur(h);
       state.tab = "analyze"; render(); window.scrollTo(0, 0);
     }
     else if (act === "open-sample") {
       const x = (samples || []).find((y) => y.file === el.dataset.file);
       if (!x) return;
       if (busy()) { toast("Дождитесь конца текущего разбора"); return; }
-      fetch("docs/reports/" + encodeURIComponent(x.file), { cache: "no-cache" }).then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.text();
-      }).then((md) => {
-        const sp = splitSample(md);
-        state.current = { id: "sample:" + x.file, title: (x.author ? x.author + " — " : "") + "«" + x.title + "»", text: sp.text, model: (x.provider || "Gemini") + " · образец",
-          date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
-          critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
-        state.tab = "analyze"; render(); window.scrollTo(0, 0);
-      }).catch(() => toast("Не удалось открыть образец"));
+      sampleCur(x).then((c) => { state.current = c; state.tab = "analyze"; render(); window.scrollTo(0, 0); })
+        .catch(() => toast("Не удалось открыть образец"));
+    }
+    else if (act === "pdf") { exportPdf(cur); }
+    else if (act === "pdf-hist") { const h = state.history.find((x) => x.id === el.dataset.id); if (h) exportPdf(histCur(h)); }
+    else if (act === "pdf-sample") {
+      const x = (samples || []).find((y) => y.file === el.dataset.file);
+      if (x) sampleCur(x).then(exportPdf).catch(() => toast("Не удалось открыть образец"));
     }
     else if (act === "del") {
       const id = el.dataset.id;

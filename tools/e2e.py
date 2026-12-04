@@ -46,6 +46,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chrome())
         page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme="dark")
+        page.add_init_script("window.__printed = 0; window.print = () => { window.__printed++; };")   # системное окно печати не открываем
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: m.type == "error" and "status of 40" not in m.text and errors.append(m.text))  # 401 вызываем сами
 
@@ -139,15 +140,33 @@ def main() -> None:
         page.reload()                                       # история переживает перезапуск
         page.locator(".tab-item[data-tab=history]").click()
         expect(mine).to_have_count(1)
+        mine.locator("[data-act=pdf-hist]").click()                      # PDF прямо из карточки истории
+        assert page.evaluate("window.__printed") == 1
+        expect(page.locator("#printView h1")).to_contain_text("Пастернак Доктор Живаго")
+        expect(page.locator("#printView .pv-block")).to_have_count(11)
+        page.evaluate("window.__printed = 0")
         page.get_by_role("button", name="Удалить").click()
         page.get_by_role("button", name="Точно?").click()
         expect(mine).to_have_count(0)
         expect(samples).to_have_count(n_samples)                          # образцы не удаляются
-        samples.filter(has_text="Идиот").locator("button").click()        # образец открывается целиком: 1–7 и 8–10
+        samples.filter(has_text="Идиот").locator("[data-act=open-sample]").click()   # образец открывается целиком: 1–7 и 8–10
         expect(page.locator(".block-card")).to_have_count(10)
         expect(page.locator("#block-0.summary-card")).to_be_visible()
         expect(page.locator("#tail .note").first).to_contain_text("Gemini")
         page.screenshot(path=str(SHOTS / "4b-sample.png"))
+        # PDF: кнопка в отчёте собирает чистый вид для печати — резюме и все 10 блоков — и вызывает печать
+        page.get_by_role("button", name="PDF").click()
+        assert page.evaluate("window.__printed") == 1
+        pv = page.locator("#printView")
+        expect(pv.locator("h1")).to_contain_text("Идиот")
+        expect(pv.locator(".pv-block")).to_have_count(11)
+        expect(pv.locator(".pv-summary")).to_contain_text("Мышкин")
+        page.emulate_media(media="print")
+        expect(pv).to_be_visible()
+        expect(page.locator("#mainView")).to_be_hidden()                 # при печати интерфейса не видно
+        page.pdf(path=str(SHOTS / "sample.pdf"), format="A4", print_background=True)
+        page.emulate_media(media="screen")
+        expect(pv).to_be_hidden()
         page.get_by_role("button", name="Новый разбор").click()
 
         # Ошибка ключа показывается понятным текстом
