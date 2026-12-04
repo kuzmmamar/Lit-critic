@@ -323,3 +323,7 @@ textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: 
 .guru-card .btn-ghost { margin-top: 2px; }
 
 .guru-info { font-size: var(--fs-small); color: var(--muted); text-align: center; line-height: 1.45; max-width: 30ch; font-variant-numeric: tabular-nums; }
+
+/* ---------- Резюме над блоками ---------- */
+.summary-card { border-color: rgba(212, 175, 106, 0.38); scroll-margin-top: calc(var(--topbar-h, 56px) + 52px); }
+.summary-card .block-name { margin: 2px 0 10px; }

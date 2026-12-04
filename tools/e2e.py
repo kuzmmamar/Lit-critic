@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "test" / "screens"
 SHOTS.mkdir(parents=True, exist_ok=True)
 FULL = (ROOT / "test" / "fixture-answer.md").read_text(encoding="utf-8")
-ANSWER = FULL.split("### 7.")[0]                     # основной ответ: блоки 1–6
-CRITICS = "### 7." + FULL.split("### 7.")[1]         # отдельный ответ: блоки 7–8
+ANSWER = FULL.split("### 8.")[0]                     # основной ответ: резюме и блоки 1–7
+CRITICS = "### 8." + FULL.split("### 8.")[1]         # отдельный ответ: блоки 8–10
 GEMINI = "https://generativelanguage.googleapis.com/**"
 
 
@@ -63,7 +63,7 @@ def main() -> None:
                 return
             seen["body"] = body
             seen["headers"] = route.request.headers
-            is_critics = "7. РУССКАЯ МЫСЛЬ" in body["messages"][0]["content"]
+            is_critics = "8. РУССКАЯ МЫСЛЬ" in body["messages"][0]["content"]
             seen["critics_calls"] = seen.get("critics_calls", 0) + (1 if is_critics else 0)
             route.fulfill(status=200, headers={"content-type": "text/event-stream"}, body=sse_body(CRITICS if is_critics else ANSWER))
 
@@ -71,7 +71,7 @@ def main() -> None:
         page.goto(url)
 
         expect(page.get_by_text("Нужен ключ API")).to_be_visible()
-        expect(page.locator(".scheme-row")).to_have_count(8)
+        expect(page.locator(".scheme-row")).to_have_count(11)                # резюме + 10 блоков
         page.screenshot(path=str(SHOTS / "1-start.png"))
 
         page.get_by_role("button", name="Разобрать").click()
@@ -100,16 +100,17 @@ def main() -> None:
         page.screenshot(path=str(SHOTS / "3a-guru-thinking.png"))
         hold["on"] = False
         fake_model(held[0])
-        expect(page.locator(".block-card")).to_have_count(6)                # основной разбор — блоки 1–6
+        expect(page.locator(".block-card")).to_have_count(7)                # основной разбор — блоки 1–7
+        expect(page.locator("#block-0.summary-card")).to_contain_text("Онегин")   # резюме отдельной карточкой
         assert seen.get("critics_calls", 0) == 0
-        expect(page.get_by_role("button", name="Мнение критиков")).to_be_visible()
-        page.get_by_role("button", name="Мнение критиков").click()          # блоки 7–8 отдельным запросом
-        expect(page.locator(".block-card")).to_have_count(8)
+        expect(page.get_by_role("button", name="Критики и карта романа")).to_be_visible()
+        page.get_by_role("button", name="Критики и карта романа").click()   # блоки 8–10 отдельным запросом
+        expect(page.locator(".block-card")).to_have_count(10)
         assert seen["critics_calls"] == 1
-        expect(page.get_by_role("button", name="Мнение критиков")).to_have_count(0)
+        expect(page.get_by_role("button", name="Критики и карта романа")).to_have_count(0)
         expect(page.locator("#guru .mask")).to_have_count(0)               # разбор готов — гуру уходит
         expect(page.get_by_role("button", name="Скопировать")).to_be_visible()
-        expect(page.locator("#block-5 table")).to_be_visible()
+        expect(page.locator("#block-10")).to_contain_text("Харитоньевский")
         page.screenshot(path=str(SHOTS / "3-result.png"))
 
         assert "temperature" not in seen["body"]
@@ -128,15 +129,26 @@ def main() -> None:
         page.locator(".block-nav .chip", has_text="2.").click()  # чип раскрывает его снова
         expect(page.locator("#block-2")).to_have_attribute("open", "")
 
+        mine = page.locator(".hist-card:has([data-act=open])")
+        samples = page.locator(".hist-card:has([data-act=open-sample])")
+        n_samples = len(json.loads((ROOT / "docs" / "reports" / "index.json").read_text(encoding="utf-8")))
         page.locator(".tab-item[data-tab=history]").click()
-        expect(page.locator(".hist-card")).to_have_count(1)
+        expect(mine).to_have_count(1)
+        expect(samples).to_have_count(n_samples)                          # образцы Gemini из docs/reports
         page.screenshot(path=str(SHOTS / "4-history.png"))
         page.reload()                                       # история переживает перезапуск
         page.locator(".tab-item[data-tab=history]").click()
-        expect(page.locator(".hist-card")).to_have_count(1)
+        expect(mine).to_have_count(1)
         page.get_by_role("button", name="Удалить").click()
         page.get_by_role("button", name="Точно?").click()
-        expect(page.locator(".hist-card")).to_have_count(0)
+        expect(mine).to_have_count(0)
+        expect(samples).to_have_count(n_samples)                          # образцы не удаляются
+        samples.filter(has_text="Идиот").locator("button").click()        # образец открывается целиком: 1–7 и 8–10
+        expect(page.locator(".block-card")).to_have_count(10)
+        expect(page.locator("#block-0.summary-card")).to_be_visible()
+        expect(page.locator("#tail .note").first).to_contain_text("Gemini")
+        page.screenshot(path=str(SHOTS / "4b-sample.png"))
+        page.get_by_role("button", name="Новый разбор").click()
 
         # Ошибка ключа показывается понятным текстом
         page.unroute(GEMINI)

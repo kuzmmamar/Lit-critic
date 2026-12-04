@@ -6,14 +6,35 @@ const path = require("node:path");
 const app = require("../app.js");
 
 const fixture = fs.readFileSync(path.join(__dirname, "fixture-answer.md"), "utf8");
+const cutAt = fixture.indexOf("### 8.");
+const fixtureMain = fixture.slice(0, cutAt);
+const fixtureCritics = fixture.slice(cutAt);
 
-test("ответ модели делится ровно на восемь блоков по порядку", () => {
-  const p = app.parseAnalysis(fixture);
-  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.match(p.blocks[5].body, /Гамлет/);
-  assert.strictEqual(p.intro, "");
-  assert.match(p.blocks[0].body, /Живаго/);
-  assert.match(p.blocks[4].body, /Юрятин/);
+test("основной ответ: резюме и блоки 1–7 по порядку; второй запрос — блоки 8–10", () => {
+  const p = app.parseAnalysis(fixtureMain);
+  assert.deepStrictEqual(p.blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7]);
+  assert.match(p.intro, /Онегин/, "текст под EXECUTIVE SUMMARY становится резюме");
+  assert.ok(!/EXECUTIVE SUMMARY/.test(p.intro), "сам заголовок резюме в текст не попадает");
+  assert.match(p.blocks[5].body, /Чайльд-Гарольд/);
+  const c = app.parseAnalysis(fixtureCritics, app.STEP2_FROM);
+  assert.deepStrictEqual(c.blocks.map((b) => b.n), [8, 9, 10]);
+  assert.match(c.blocks[0].body, /Белинский/);
+  assert.match(c.blocks[2].body, /Харитоньевский/);
+});
+
+test("образцы из docs/reports: у каждого резюме, 1–7 и 8–10", () => {
+  const dir = path.join(__dirname, "..", "docs", "reports");
+  const list = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  assert.ok(list.length >= 1);
+  for (const x of list) {
+    const md = fs.readFileSync(path.join(dir, x.file), "utf8");
+    assert.match(md, /^> .*Gemini/m, x.file + ": помечен как ответ Gemini");
+    assert.match(md, /^> Проверка/m, x.file + ": есть пометка о проверке");
+    const body = md.slice(md.indexOf("### EXECUTIVE SUMMARY"));
+    const cut = body.indexOf("### 8.");
+    assert.deepStrictEqual(app.parseAnalysis(body.slice(0, cut)).blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7], x.file);
+    assert.deepStrictEqual(app.parseAnalysis(body.slice(cut), app.STEP2_FROM).blocks.map((b) => b.n), [8, 9, 10], x.file);
+  }
 });
 
 test("заголовки распознаются в разных оформлениях", () => {
@@ -22,24 +43,29 @@ test("заголовки распознаются в разных оформле
   }
 });
 
-test("блоки 6–8 узнаются, девятого нет; русская и зарубежная критика раздельно", () => {
-  assert.strictEqual(app.headerOf("## 6. СТРУКТУРНЫЙ ДВОЙНИК (СКРЫТЫЙ КАРКАС)", 6), 6);
+test("блоки 6–10 узнаются, одиннадцатого нет; русская и зарубежная критика раздельно", () => {
+  assert.strictEqual(app.headerOf("### 6. СТРУКТУРНЫЙ ДВОЙНИК И РАЗРЕШЕНИЕ КОНФЛИКТА", 6), 6);
   assert.strictEqual(app.headerOf("**6) Структурный двойник**", 6), 6);
-  assert.strictEqual(app.headerOf("## 7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)", 7), 7);
-  assert.strictEqual(app.headerOf("## 8. ЗАРУБЕЖНАЯ КРИТИКА", 8), 8);
-  assert.strictEqual(app.headerOf("ЗАРУБЕЖНАЯ КРИТИКА", 7), 8, "без номера зарубежный блок не путается с русским");
-  assert.strictEqual(app.headerOf("9. Что-то ещё", 9), null);
-  assert.strictEqual(app.BLOCKS.length, 8);
-  const seven = app.CRITICS_PROMPT.split("7. РУССКАЯ МЫСЛЬ")[1].split("8. ЗАРУБЕЖНАЯ КРИТИКА")[0];
-  for (const name of ["Мамардашвили", "Бахтин", "Лотман", "Аверинцев", "Вересаев", "Шкловский", "Тынянов", "Лихачёв", "Бочаров", "Гаспаров"]) assert.ok(seven.includes(name), name);
-  assert.ok(!/\(Шкловский/.test(seven), "все русские имена в основном ряду, не в скобках");
-  const eight = app.CRITICS_PROMPT.split("8. ЗАРУБЕЖНАЯ КРИТИКА")[1];
-  for (const part of [seven, eight]) {
-    assert.match(part, /Излагай только взгляд самого критика/);
-    assert.ok(!/расходится|с чем спорит/.test(part), "критиков не сравниваем");
-  }
-  assert.match(app.SYSTEM_PROMPT, /Не сокращай до телеграфного стиля/);
-  assert.match(app.CRITICS_PROMPT, /Не сокращай до телеграфного стиля/);
+  assert.strictEqual(app.headerOf("### 7. ТИПОЛОГИЯ СЮЖЕТОВ (ИНВАРИАНТНАЯ МАТРИЦА)", 7), 7);
+  assert.strictEqual(app.headerOf("### 8. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)", 8), 8);
+  assert.strictEqual(app.headerOf("### 9. ЗАРУБЕЖНАЯ КРИТИКА", 9), 9);
+  assert.strictEqual(app.headerOf("ЗАРУБЕЖНАЯ КРИТИКА", 8), 9, "без номера зарубежный блок не путается с русским");
+  assert.strictEqual(app.headerOf("### 10. ГЕОГРАФИЯ И ТОПОГРАФИЯ (ПРИВЯЗКА К ЗЕМЛЕ И ФИНАЛ ГЕРОЯ)", 10), 10);
+  assert.strictEqual(app.headerOf("11. Что-то ещё", 11), null);
+  assert.strictEqual(app.BLOCKS.length, 10);
+  assert.strictEqual(app.STEP2_FROM, 8);
+  assert.match(app.CRITICS_PROMPT, /Не сравнивай критиков между собой/);
+  assert.match(app.SYSTEM_PROMPT, /связными абзацами/, "не телеграфный стиль");
+});
+
+test("правило о цитатах: только дословно и с источником, иначе пересказ без кавычек", () => {
+  assert.match(app.SYSTEM_PROMPT, /8\. ЦИТАТЫ: правило касается всего ответа — реплик и монологов героев/);
+  assert.match(app.SYSTEM_PROMPT, /перескажи мысль своими словами без кавычек/);
+  assert.match(app.SYSTEM_PROMPT, /Не склеивай фразы из разных мест/);
+  assert.match(app.CRITICS_PROMPT, /только дословные слова критика с указанием работы и года/);
+  assert.ok(!/обязательно приведи точную/i.test(app.SYSTEM_PROMPT), "нет требования, толкающего к выдуманной цитате");
+  assert.ok(!/ОБЯЗАТЕЛЬНА точная/i.test(app.SYSTEM_PROMPT));
+  assert.match(app.userPrompt("X"), /пересказ без кавычек/);
 });
 
 test("пункт списка с цифрой внутри блока не становится заголовком", () => {
@@ -60,15 +86,14 @@ test("разметка экранирует HTML из ответа модели"
   assert.match(html, /<strong>жирный<\/strong>/);
 });
 
-test("списки, вложенные пункты и таблица превращаются в HTML", () => {
-  const p = app.parseAnalysis(fixture);
-  const three = app.renderBody(p.blocks[2].body);
-  assert.match(three, /<ul><li><strong>Стрельников/);
-  assert.match(three, /<li class="sub">/);
-  const five = app.renderBody(p.blocks[4].body);
-  assert.match(five, /<table>/);
-  assert.match(five, /<th>Место<\/th>/);
-  assert.ok(!five.includes("|---"), "строка-разделитель таблицы не попадает в текст");
+test("списки, жирные имена и таблица превращаются в HTML", () => {
+  const p = app.parseAnalysis(fixtureMain);
+  assert.match(app.renderBody(p.blocks[2].body), /<strong>Владимир Ленский<\/strong>/);
+  assert.match(app.renderBody(p.blocks[6].body), /<ul><li>Сюжет 31/);
+  const table = app.renderBody("| Место | Адрес |\n|---|---|\n| Дом | Мойка, 12 |");
+  assert.match(table, /<table>/);
+  assert.match(table, /<th>Место<\/th>/);
+  assert.ok(!table.includes("|---"), "строка-разделитель таблицы не попадает в текст");
 });
 
 function cfgFor(provider) {
@@ -119,8 +144,8 @@ test("Claude: Messages API, effort high, большой лимит под раз
 test("ввод идёт в запрос как есть: любой порядок, без тире", () => {
   const p = app.userPrompt("Пастернак Доктор Живаго");
   assert.match(p, /"Пастернак Доктор Живаго"/);
-  assert.match(p, /в любом порядке/);
-  assert.match(p, /Строго следуй шести обязательным блокам/);
+  assert.match(p, /Строка выше введена как есть\. Сам определи произведение\./);
+  assert.match(p, /начни с Executive Summary, далее раскрой блоки 1–7/);
 });
 
 test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {
@@ -182,10 +207,10 @@ test("выбранная модель уходит в запрос, уровен
   assert.strictEqual(r.body.reasoning_effort, "high");
 });
 
-test("основной разбор — блоки 1–6, критики (7–8) — отдельным запросом", () => {
-  assert.ok(app.SYSTEM_PROMPT.includes("6. СТРУКТУРНЫЙ ДВОЙНИК"));
-  assert.ok(!app.SYSTEM_PROMPT.includes("7. РУССКАЯ МЫСЛЬ"), "критики не в основном запросе");
-  assert.ok(app.CRITICS_PROMPT.includes("7. РУССКАЯ МЫСЛЬ") && app.CRITICS_PROMPT.includes("8. ЗАРУБЕЖНАЯ КРИТИКА"));
+test("основной разбор — резюме и блоки 1–7, критики и карта (8–10) — отдельным запросом", () => {
+  assert.ok(app.SYSTEM_PROMPT.includes("7. ТИПОЛОГИЯ СЮЖЕТОВ"));
+  assert.ok(!app.SYSTEM_PROMPT.includes("8. РУССКАЯ МЫСЛЬ"), "критики не в основном запросе");
+  assert.ok(app.CRITICS_PROMPT.includes("8. РУССКАЯ МЫСЛЬ") && app.CRITICS_PROMPT.includes("9. ЗАРУБЕЖНАЯ КРИТИКА") && app.CRITICS_PROMPT.includes("10. ГЕОГРАФИЯ"));
   assert.ok(!app.CRITICS_PROMPT.includes("1. СМЫСЛОВОЙ ИСТОК"));
   for (const p of ["gemini", "anthropic"]) {
     const r = app.buildRequest(cfgFor(p), "Пруст", { kind: "critics" });
@@ -193,10 +218,10 @@ test("основной разбор — блоки 1–6, критики (7–8)
     const user = p === "anthropic" ? r.body.messages[0].content : r.body.messages[1].content;
     assert.strictEqual(system, app.CRITICS_PROMPT, p);
     assert.match(user, /"Пруст"/);
-    assert.match(user, /двум обязательным блокам \(7 и 8\)/);
+    assert.match(user, /блокам 8, 9 и 10/);
   }
-  const crit = app.parseAnalysis("## 7. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)\nМамардашвили.\n\n## 8. ЗАРУБЕЖНАЯ КРИТИКА\nДелёз.", 7);
-  assert.deepStrictEqual(crit.blocks.map((b) => b.n), [7, 8]);
+  const crit = app.parseAnalysis("8. РУССКАЯ МЫСЛЬ (МНЕНИЕ КРИТИКА)\nМамардашвили.\n\n9. ЗАРУБЕЖНАЯ КРИТИКА\nДелёз.\n\n10. ГЕОГРАФИЯ И ТОПОГРАФИЯ\nКомбре.", 8);
+  assert.deepStrictEqual(crit.blocks.map((b) => b.n), [8, 9, 10]);
 });
 
 test("таймер хода запроса: минуты и секунды", () => {

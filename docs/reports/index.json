@@ -1,0 +1,66 @@
+[
+  {
+    "file": "chekhov-vishnevyi-sad.md",
+    "title": "Вишнёвый сад",
+    "author": "Антон Чехов",
+    "source": "https://share.gemini.google/DU94iDPelkBW",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "dostoevsky-besy.md",
+    "title": "Бесы",
+    "author": "Фёдор Достоевский",
+    "source": "https://share.gemini.google/YNVDPa3KaAmA",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "dostoevsky-bratya-karamazovy.md",
+    "title": "Братья Карамазовы",
+    "author": "Фёдор Достоевский",
+    "source": "https://share.gemini.google/jCEt5bdH3tr7",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "dostoevsky-idiot.md",
+    "title": "Идиот",
+    "author": "Фёдор Достоевский",
+    "source": "https://share.gemini.google/n9c9OvYbUHNl",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "pushkin-evgenii-onegin.md",
+    "title": "Евгений Онегин",
+    "author": "Александр Пушкин",
+    "source": "https://share.gemini.google/OH47Vw4aPsho",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "tolstoy-anna-karenina.md",
+    "title": "Анна Каренина",
+    "author": "Лев Толстой",
+    "source": "https://share.gemini.google/Gxd8vK3Ikdw9",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "tolstoy-voina-i-mir.md",
+    "title": "Война и мир",
+    "author": "Лев Толстой",
+    "source": "https://share.gemini.google/T7kqVjOsDi4j",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  },
+  {
+    "file": "tolstoy-voskresenie.md",
+    "title": "Воскресение",
+    "author": "Лев Толстой",
+    "source": "https://share.gemini.google/Oh1fHyFsH64A",
+    "provider": "Gemini",
+    "date": "2026-12-04"
+  }
+]
