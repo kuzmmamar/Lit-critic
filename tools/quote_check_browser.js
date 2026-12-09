@@ -10,7 +10,7 @@
 const WORKS = {
   "Anton_Chekhov_Vishnevyy_sad.md": 472, "Aleksandr_Pushkin_Evgeniy_Onegin.md": 436, "Lev_Tolstoy_Anna_Karenina.md": 1099,
   "Lev_Tolstoy_Voyna_i_mir.md": 11, "Lev_Tolstoy_Voskresenie.md": 1462, "Fedor_Dostoevskiy_Besy.md": 1544,
-  "Fedor_Dostoevskiy_Idiot.md": 94, "Fedor_Dostoevskiy_Bratya_Karamazovy.md": 1199,
+  "Fedor_Dostoevskiy_Idiot.md": 94, "Fedor_Dostoevskiy_Bratya_Karamazovy.md": 1199, "Aleksandr_Pushkin_Kapitanskaya_dochka.md": 107,
 };
 const REPORTS = "https://kuzmmamar.github.io/Lit-critic/docs/reports/";
 
@@ -44,7 +44,7 @@ async function loadText(id) {
 function quotes(md) {
   const out = [];
   md.split("\n").forEach((l, i) => {
-    if (l.startsWith(">") || l.startsWith("- «")) return;
+    if (l.startsWith("- «") || l.startsWith("* **«")) return;
     const re = /«((?:[^«»]|«[^«»]*»)+)»/g;
     let m;
     while ((m = re.exec(l))) if ((m[1].match(/[А-Яа-яЁё]+/g) || []).length >= 2) out.push({ line: i + 1, q: m[1] });
