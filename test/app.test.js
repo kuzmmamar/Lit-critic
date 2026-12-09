@@ -52,6 +52,7 @@ test("блоки 6–10 узнаются, одиннадцатого нет; р�
   assert.strictEqual(app.headerOf("### 9. ЗАРУБЕЖНАЯ КРИТИКА", 9), 9);
   assert.strictEqual(app.headerOf("ЗАРУБЕЖНАЯ КРИТИКА", 8), 9, "без номера зарубежный блок не путается с русским");
   assert.strictEqual(app.headerOf("### 10. ГЕОГРАФИЯ И ТОПОГРАФИЯ (ПРИВЯЗКА К ЗЕМЛЕ И ФИНАЛ ГЕРОЯ)", 10), 10);
+  assert.strictEqual(app.headerOf("### 10. ХРОНОТОП: ВРЕМЯ, ГЕОГРАФИЯ И ФИНАЛ ГЕРОЯ", 10), 10);
   assert.strictEqual(app.headerOf("11. Что-то ещё", 11), null);
   assert.strictEqual(app.BLOCKS.length, 10);
   assert.strictEqual(app.STEP2_FROM, 8);
@@ -211,7 +212,7 @@ test("выбранная модель уходит в запрос, уровен
 test("основной разбор — резюме и блоки 1–7, критики и карта (8–10) — отдельным запросом", () => {
   assert.ok(app.SYSTEM_PROMPT.includes("7. ТИПОЛОГИЯ СЮЖЕТОВ"));
   assert.ok(!app.SYSTEM_PROMPT.includes("8. РУССКАЯ МЫСЛЬ"), "критики не в основном запросе");
-  assert.ok(app.CRITICS_PROMPT.includes("8. РУССКАЯ МЫСЛЬ") && app.CRITICS_PROMPT.includes("9. ЗАРУБЕЖНАЯ КРИТИКА") && app.CRITICS_PROMPT.includes("10. ГЕОГРАФИЯ"));
+  assert.ok(app.CRITICS_PROMPT.includes("8. РУССКАЯ МЫСЛЬ") && app.CRITICS_PROMPT.includes("9. ЗАРУБЕЖНАЯ КРИТИКА") && app.CRITICS_PROMPT.includes("10. ХРОНОТОП"));
   assert.ok(!app.CRITICS_PROMPT.includes("1. СМЫСЛОВОЙ ИСТОК"));
   for (const p of ["gemini", "anthropic"]) {
     const r = app.buildRequest(cfgFor(p), "Пруст", { kind: "critics" });
@@ -370,7 +371,7 @@ test("инструкция следует схеме docs/scheme.md: возра�
   assert.ok(p.indexOf("*Хронологический охват") < p.indexOf("### 3. МУЖСКИЕ АРХЕТИПЫ"), "строка охвата перед блоком 3");
   for (const k of ["**Имя Отчество Фамилия (возраст на начало произведения)**", "Архетип: [", "Роль в романе: [", "Текстовый маркер: ["]) assert.ok(p.includes(k), k);
   assert.match(p, /отдельную строку «Возраст:» не пиши/);
-  assert.match(p, /«Точное название сюжета» \(семейство «Точное название семейства»\) — ОСНОВНОЙ СЮЖЕТ, СКВОЗНОЙ СЮЖЕТ или ЭПИЗОД/);
+  assert.ok(p.includes("* **«Точное название сюжета»** (семейство «Точное название семейства») — **ОСНОВНОЙ СЮЖЕТ**, **СКВОЗНОЙ СЮЖЕТ** или **ЭПИЗОД**"));
   assert.match(p, /\(часть X, глава Y\), \(книга X, глава Y\), \(глава X, строфа Y\) или \(действие X\)/);
   assert.match(p, /блоки 1, 2 и 6 пиши связными абзацами, без маркированных списков/);
   assert.match(c, /2 значимых русских критика или философа/);
@@ -379,8 +380,11 @@ test("инструкция следует схеме docs/scheme.md: возра�
   assert.match(app.userPrompt("X"), /перед блоком 3 поставь строку «Хронологический охват»/);
   assert.match(app.criticsUserPrompt("X"), /двух русских и двух зарубежных критиков/);
   for (const h of ["### 1. СМЫСЛОВОЙ ИСТОК", "### 7. ТИПОЛОГИЯ СЮЖЕТОВ"]) assert.ok(p.includes(h), h);
-  assert.ok(c.includes("### 10. ГЕОГРАФИЯ И ТОПОГРАФИЯ (ПРИВЯЗКА К ЗЕМЛЕ И ФИНАЛ ГЕРОЯ/ГЕРОИНИ)"));
-  assert.strictEqual(app.headerOf("### 10. ГЕОГРАФИЯ И ТОПОГРАФИЯ (ПРИВЯЗКА К ЗЕМЛЕ И ФИНАЛ ГЕРОЯ/ГЕРОИНИ)", 10), 10);
+  assert.ok(c.includes("### 10. ХРОНОТОП: ВРЕМЯ, ГЕОГРАФИЯ И ФИНАЛ ГЕРОЯ/ГЕРОИНИ"));
+  assert.match(c, /Художественное время и композиционный ритм/);
+  assert.match(p, /жанровая природа произведения и её трансформация автором/);
+  assert.ok(p.includes("Оптика повествования (нарратор и фокализация):"), "оптика в блоке 5");
+  assert.strictEqual(app.headerOf("### 10. ХРОНОТОП: ВРЕМЯ, ГЕОГРАФИЯ И ФИНАЛ ГЕРОЯ/ГЕРОИНИ", 10), 10);
 });
 
 test("правило: в разборе нет служебных пометок о том, кем и как он сделан", () => {
