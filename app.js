@@ -1135,9 +1135,8 @@
       samples.map((x) =>
         `<div class="card hist-card">
           <button type="button" class="hist-open" data-act="open-sample" data-file="${esc(x.file)}">
-            <span class="tag">${esc(x.provider ? x.provider + " · образец" : "Образец")}</span>
+            <span class="tag">Образец</span>
             <div class="card-title">${esc(sampleTitle(x))}</div>
-            <div class="meta-line">${esc(x.check || "Исправлен по правилам")}</div>
           </button>
           <button type="button" class="btn-ghost" data-act="pdf-sample" data-file="${esc(x.file)}" aria-label="Сохранить в PDF">PDF</button>
         </div>`).join("");
@@ -1154,7 +1153,7 @@
     }).then((md) => (x.md = md));
     return load.then((md) => {
       const sp = splitSample(md);
-      return { id: "sample:" + x.file, title: sampleTitle(x), text: sp.text, model: x.provider ? x.provider + " · образец" : "Образец",
+      return { id: "sample:" + x.file, title: sampleTitle(x), text: sp.text, model: "Образец",
         date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
         critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
     });
@@ -1367,7 +1366,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 35. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 36. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {

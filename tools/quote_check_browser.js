@@ -41,14 +41,24 @@ async function loadText(id) {
   return pages;
 }
 
+// Цитаты-врезки («>») из нескольких строк склеиваются в одну; врезка без «ёлочек» проверяется целиком.
 function quotes(md) {
-  const out = [];
+  const units = [];
+  let cur = null;
   md.split("\n").forEach((l, i) => {
-    if (l.startsWith("- «") || l.startsWith("* **«")) return;
-    const re = /«((?:[^«»]|«[^«»]*»)+)»/g;
-    let m;
-    while ((m = re.exec(l))) if ((m[1].match(/[А-Яа-яЁё]+/g) || []).length >= 2) out.push({ line: i + 1, q: m[1] });
+    if (/^>/.test(l)) {
+      const t = l.replace(/^>\s?/, "");
+      if (cur) cur.text += " " + t; else units.push((cur = { line: i + 1, text: t, bq: true }));
+    } else { cur = null; units.push({ line: i + 1, text: l, bq: false }); }
   });
+  const out = [];
+  for (const u of units) {
+    if (u.text.startsWith("- «") || u.text.startsWith("* **«")) continue;   // строки блока 7 — названия сюжетов
+    const re = /«((?:[^«»]|«[^«»]*»)+)»/g;
+    let m, any = false;
+    while ((m = re.exec(u.text))) if ((m[1].match(/[А-Яа-яЁё]+/g) || []).length >= 2) { any = true; out.push({ line: u.line, q: m[1] }); }
+    if (u.bq && !any) out.push({ line: u.line, q: u.text.replace(/\(([^)]{3,60})\)\s*\*?\s*$/, "") });
+  }
   return out;
 }
 
