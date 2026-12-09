@@ -59,7 +59,7 @@ test("блоки 6–10 узнаются, одиннадцатого нет; р�
 });
 
 test("правило о цитатах: только дословно и с источником, иначе пересказ без кавычек", () => {
-  assert.match(app.SYSTEM_PROMPT, /9\. ЦИТАТЫ: правило касается всего ответа — реплик и монологов героев/);
+  assert.match(app.SYSTEM_PROMPT, /10\. ЦИТАТЫ: правило касается всего ответа — реплик и монологов героев/);
   assert.match(app.SYSTEM_PROMPT, /перескажи мысль своими словами без кавычек/);
   assert.match(app.SYSTEM_PROMPT, /Не склеивай фразы из разных мест/);
   assert.match(app.CRITICS_PROMPT, /только дословные слова критика с указанием работы и года/);
@@ -145,7 +145,7 @@ test("ввод идёт в запрос как есть: любой порядо
   const p = app.userPrompt("Пастернак Доктор Живаго");
   assert.match(p, /"Пастернак Доктор Живаго"/);
   assert.match(p, /Строка выше введена как есть\. Сам определи произведение\./);
-  assert.match(p, /начни с Executive Summary, далее раскрой блоки 1–7/);
+  assert.match(p, /начни с Executive Summary, сразу после него дай раздел «Краткое содержание».*далее раскрой блоки 1–7/);
 });
 
 test("неверный ключ узнаётся у всех сервисов, даже при коде 400 и ошибке в массиве (как у Gemini)", async () => {
@@ -260,7 +260,7 @@ test("реестры ролей и сюжетов из docs/registry стоят 
   assert.ok(!/^\d+\) /m.test(app.SYSTEM_PROMPT), "номеров ролей и сюжетов в инструкции нет");
   assert.ok(!/plot_ids/.test(app.SYSTEM_PROMPT));
   for (const k of Object.keys(plots.classification_roles)) assert.ok(app.SYSTEM_PROMPT.includes(`- ${k}: `), k);
-  assert.match(app.SYSTEM_PROMPT, /10\. РЕЕСТРЫ: роли персонажей и сюжеты бери только из реестров ниже/);
+  assert.match(app.SYSTEM_PROMPT, /11\. РЕЕСТРЫ: роли персонажей и сюжеты бери только из реестров ниже/);
 });
 
 test("в образцах роли и сюжеты — из реестра, без номеров", () => {
@@ -296,7 +296,8 @@ test("PDF: разбор раскладывается на резюме и бло
   const items = app.pdfItems({ title: "Онегин", meta: "Gemini", text: fixtureMain, critics: fixtureCritics, note: "пометка" });
   const heads = items.filter((x) => x.k === "h2").map((x) => x.runs[0].t);
   assert.strictEqual(heads[0], "Резюме");
-  assert.strictEqual(heads.length, 11, "резюме и 10 блоков");
+  assert.strictEqual(heads.length, 12, "резюме, краткое содержание и 10 блоков");
+  assert.strictEqual(heads[1], "Краткое содержание");
   assert.ok(items.some((x) => x.k === "summary"));
   assert.ok(items.some((x) => x.k === "li"));
   assert.strictEqual(items[items.length - 1].k, "note");
@@ -321,10 +322,25 @@ test("блок 5: пять каналов, три фильтра и полные
   const p = app.SYSTEM_PROMPT;
   for (const ch of ["1) Прямой выход нарратора", "2) Сдвиг регистра в прямой речи героя или героини", "3) Композиционные рифмы", "4) Сквозные символы, сны и акустические маркеры", "5) Паратекст и рамка произведения"]) assert.ok(p.includes(ch), ch);
   for (const f of ["Испытание финалом", "Повторяемость в разных регистрах", "Смысловая завершенность фрагмента"]) assert.ok(p.includes(f), f);
-  assert.match(p, /6\. ПОЛНЫЕ ЦИТАТЫ ИЗ ПЕРВОИСТОЧНИКА: .*без сокращений, купюр, многоточий/);
-  assert.match(p, /Полную цитату давай только тогда, когда помнишь слова точно; если не уверен — по правилу 9 перескажи/, "полная цитата не толкает к выдумке");
+  assert.match(p, /7\. ПОЛНЫЕ ЦИТАТЫ ИЗ ПЕРВОИСТОЧНИКА: .*без сокращений, купюр, многоточий/);
+  assert.match(p, /Полную цитату давай только тогда, когда помнишь слова точно; если не уверен — по правилу 10 перескажи/, "полная цитата не толкает к выдумке");
   assert.ok(!/ОБЯЗАТЕЛЬНА полная прямая цитата/.test(p), "нет безусловного требования цитаты");
   assert.ok(!/plot_ids/.test(p) && !/номера ролей/i.test(p), "номера ролей и сюжетов не возвращаются");
   assert.match(app.userPrompt("X"), /по алгоритму 5 каналов и фильтров верификации/);
   assert.match(app.userPrompt("X"), /если не уверен в точных словах — перескажи место без кавычек/);
+});
+
+test("краткое содержание: отдельный абзац после резюме, пересказ только там", () => {
+  const p = app.SYSTEM_PROMPT;
+  assert.match(p, /4\. В разделе «### КРАТКОЕ СОДЕРЖАНИЕ» \(сразу после Executive Summary\) дай ровно 1 плотный абзац/);
+  assert.match(p, /1\. НИКАКОГО пересказа сюжета в аналитических блоках 1–7/);
+  assert.ok(p.indexOf("### КРАТКОЕ СОДЕРЖАНИЕ\n") > p.indexOf("### EXECUTIVE SUMMARY\n1–2"), "в структуре раздел идет после резюме");
+  assert.match(app.userPrompt("X"), /сразу после него дай раздел «Краткое содержание»/);
+  const a = app.parseAnalysis("### EXECUTIVE SUMMARY\nСмысл.\n\n### КРАТКОЕ СОДЕРЖАНИЕ\nОнегин, 26 лет, убивает Ленского.\n\n1. СМЫСЛОВОЙ ИСТОК\nТекст.");
+  assert.strictEqual(a.intro, "Смысл.");
+  assert.strictEqual(a.plot, "Онегин, 26 лет, убивает Ленского.");
+  assert.deepStrictEqual(a.blocks.map((b) => b.n), [1]);
+  assert.strictEqual(app.parseAnalysis("### EXECUTIVE SUMMARY\nСмысл.\n\n1. СМЫСЛОВОЙ ИСТОК\nТекст.").plot, "", "старые ответы без раздела работают");
+  const items = app.pdfItems({ title: "О", text: fixtureMain });
+  assert.ok(items.some((x) => x.k === "h2" && x.runs[0].t === "Краткое содержание"), "раздел попадает в PDF");
 });

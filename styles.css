@@ -336,3 +336,7 @@ textarea.title-field { margin-top: 16px; min-height: 0; height: auto; overflow: 
 .pdf-ready[hidden] { display: none; }
 .pdf-ready-text { font-size: var(--fs-body); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-ready-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Краткое содержание: сюжет одним абзацем, сразу под резюме */
+.plot-card { border-left: 3px solid var(--gold-line); scroll-margin-top: calc(var(--topbar-h, 56px) + 52px); }
+.plot-card .block-name { margin: 2px 0 10px; }

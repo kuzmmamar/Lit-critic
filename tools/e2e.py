@@ -71,7 +71,7 @@ def main() -> None:
         page.goto(url)
 
         expect(page.get_by_text("Нужен ключ API")).to_be_visible()
-        expect(page.locator(".scheme-row")).to_have_count(11)                # резюме + 10 блоков
+        expect(page.locator(".scheme-row")).to_have_count(12)                # резюме, краткое содержание и 10 блоков
         page.screenshot(path=str(SHOTS / "1-start.png"))
 
         page.get_by_role("button", name="Разобрать").click()
@@ -102,6 +102,8 @@ def main() -> None:
         fake_model(held[0])
         expect(page.locator(".block-card")).to_have_count(7)                # основной разбор — блоки 1–7
         expect(page.locator("#block-0.summary-card")).to_contain_text("Онегин")   # резюме отдельной карточкой
+        expect(page.locator("#block-p.plot-card")).to_contain_text("Татьяны Лариной")   # краткое содержание сразу под резюме
+        expect(page.locator("#blockNav [data-n=p]")).to_have_text("Содержание")
         assert seen.get("critics_calls", 0) == 0
         expect(page.get_by_role("button", name="Критики и карта романа")).to_be_visible()
         page.get_by_role("button", name="Критики и карта романа").click()   # блоки 8–10 отдельным запросом
