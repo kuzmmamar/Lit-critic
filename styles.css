@@ -169,6 +169,7 @@ textarea.input-field { min-height: 190px; resize: vertical; font-size: 13px; lin
 .prose em { color: var(--text); }
 .prose h4 { margin: 14px 0 6px; font-size: 14px; font-weight: 700; color: var(--gold); letter-spacing: 0.01em; }
 .prose h4:first-child { margin-top: 0; }
+.prose blockquote { margin: 8px 0 12px; padding: 2px 0 2px 12px; border-left: 2px solid var(--gold-line); color: var(--text-soft); font-style: italic; }
 .prose ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .prose li { position: relative; padding-left: 15px; }
 .prose li::before { content: ""; position: absolute; left: 1px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }

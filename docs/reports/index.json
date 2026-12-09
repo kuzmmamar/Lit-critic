@@ -1,92 +1,170 @@
 [
   {
-    "file": "chekhov-vishnevyi-sad.md",
-    "title": "Вишнёвый сад",
-    "author": "Антон Чехов",
-    "source": "https://share.gemini.google/DU94iDPelkBW",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "file": "Alejo_Carpentier_Prevratnosti_metoda.md",
+    "author": "Алехо Карпентьер",
+    "title": "Превратности метода",
+    "heading": "«Превратности метода»",
+    "date": "2026-12-09"
   },
   {
-    "file": "dostoevsky-besy.md",
-    "title": "Бесы",
-    "author": "Фёдор Достоевский",
-    "source": "https://share.gemini.google/YNVDPa3KaAmA",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "file": "Alejo_Carpentier_Vek_prosveshcheniya.md",
+    "author": "Алехо Карпентьер",
+    "title": "Век просвещения",
+    "heading": "«Век просвещения»",
+    "date": "2026-12-09"
   },
   {
-    "file": "dostoevsky-bratya-karamazovy.md",
-    "title": "Братья Карамазовы",
-    "author": "Фёдор Достоевский",
-    "source": "https://share.gemini.google/jCEt5bdH3tr7",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "file": "Alejo_Carpentier_Vesna_svyashchennaya.md",
+    "author": "Алехо Карпентьер",
+    "title": "Весна священная",
+    "heading": "«Весна священная»",
+    "date": "2026-12-09"
   },
   {
-    "file": "dostoevsky-idiot.md",
-    "title": "Идиот",
-    "author": "Фёдор Достоевский",
-    "source": "https://share.gemini.google/n9c9OvYbUHNl",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "file": "Aleksandr_Ostrovskiy_Bespridannitsa.md",
+    "author": "Александр Островский",
+    "title": "Бесприданница",
+    "heading": "«Бесприданница»",
+    "date": "2026-12-09"
   },
   {
-    "file": "pasternak-doktor-zhivago.md",
-    "title": "Доктор Живаго",
-    "author": "Борис Пастернак",
-    "source": "https://share.gemini.google/NDfY10SdUFgm",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Не сверен: текста нет в открытом доступе"
-  },
-  {
-    "file": "pushkin-evgenii-onegin.md",
+    "file": "Aleksandr_Pushkin_Evgeniy_Onegin.md",
+    "author": "Александр Пушкин",
     "title": "Евгений Онегин",
-    "author": "Александр Пушкин",
-    "source": "https://share.gemini.google/OH47Vw4aPsho",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "heading": "«Евгений Онегин»",
+    "date": "2026-12-09"
   },
   {
-    "file": "pushkin-kapitanskaya-dochka.md",
-    "title": "Капитанская дочка",
-    "author": "Александр Пушкин",
-    "source": "",
-    "provider": "Claude",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "file": "Anton_Chekhov_Vishnevyy_sad.md",
+    "author": "Антон Чехов",
+    "title": "Вишнёвый сад",
+    "heading": "«Вишнёвый сад»",
+    "date": "2026-12-09"
   },
   {
-    "file": "tolstoy-anna-karenina.md",
+    "file": "Boris_Pasternak_Doktor_Zhivago.md",
+    "author": "Борис Пастернак",
+    "title": "Доктор Живаго",
+    "heading": "«Доктор Живаго»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Fedor_Dostoevskiy_Besy.md",
+    "author": "Фёдор Достоевский",
+    "title": "Бесы",
+    "heading": "«Бесы»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Fedor_Dostoevskiy_Bratya_Karamazovy.md",
+    "author": "Фёдор Достоевский",
+    "title": "Братья Карамазовы",
+    "heading": "«Братья Карамазовы»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Fedor_Dostoevskiy_Idiot.md",
+    "author": "Фёдор Достоевский",
+    "title": "Идиот",
+    "heading": "«Идиот»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Gabriel_Garcia_Marquez_Sto_let_odinochestva.md",
+    "author": "Габриэль Гарсиа Маркес",
+    "title": "Сто лет одиночества",
+    "heading": "«Сто лет одиночества»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Gomer_Iliada.md",
+    "author": "Гомер",
+    "title": "Илиада",
+    "heading": "«Илиада»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Gomer_Odisseya.md",
+    "author": "Гомер",
+    "title": "Одиссея",
+    "heading": "«Одиссея»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Hermann_Hesse_Igra_v_biser.md",
+    "author": "Герман Гессе",
+    "title": "Игра в бисер",
+    "heading": "«Игра в бисер»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Hermann_Hesse_Siddkharktha.md",
+    "author": "Герман Гессе",
+    "title": "Сиддхартха",
+    "heading": "«Сиддхартха»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Hermann_Hesse_Stepnoy_volk.md",
+    "author": "Герман Гессе",
+    "title": "Степной волк",
+    "heading": "«Степной волк»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "James_Joyce_Uliss.md",
+    "author": "Джеймс Джойс",
+    "title": "Улисс",
+    "heading": "«Улисс»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Julio_Cortazar_Igra_v_klassiki.md",
+    "author": "Хулио Кортасар",
+    "title": "Игра в классики",
+    "heading": "«Игра в классики»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Lev_Tolstoy_Anna_Karenina.md",
+    "author": "Лев Толстой",
     "title": "Анна Каренина",
-    "author": "Лев Толстой",
-    "source": "https://share.gemini.google/Gxd8vK3Ikdw9",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "heading": "«Анна Каренина»",
+    "date": "2026-12-09"
   },
   {
-    "file": "tolstoy-voina-i-mir.md",
-    "title": "Война и мир",
+    "file": "Lev_Tolstoy_Voskresenie.md",
     "author": "Лев Толстой",
-    "source": "https://share.gemini.google/T7kqVjOsDi4j",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
-  },
-  {
-    "file": "tolstoy-voskresenie.md",
     "title": "Воскресение",
+    "heading": "«Воскресение»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Lev_Tolstoy_Voyna_i_mir.md",
     "author": "Лев Толстой",
-    "source": "https://share.gemini.google/Oh1fHyFsH64A",
-    "provider": "Gemini",
-    "date": "2026-12-04",
-    "check": "Цитаты сверены с текстом"
+    "title": "Война и мир",
+    "heading": "«Война и мир»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Marcel_Proust_V_poiskakh_utrachennogo_vremeni.md",
+    "author": "Марсель Пруст",
+    "title": "В поисках утраченного времени",
+    "heading": "«В поисках утраченного времени»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Mikhail_Sholokhov_Tikhiy_Don.md",
+    "author": "Михаил Шолохов",
+    "title": "Тихий Дон",
+    "heading": "«Тихий Дон»",
+    "date": "2026-12-09"
+  },
+  {
+    "file": "Vyasa_Makhabkharata_Bhagavadgita.md",
+    "author": "Вьяса",
+    "title": "Махабхарата (и Бхагавадгита)",
+    "heading": "«Махабхарата» (и «Бхагавадгита»)",
+    "date": "2026-12-09"
   }
 ]

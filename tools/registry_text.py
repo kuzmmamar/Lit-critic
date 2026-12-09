@@ -1,5 +1,5 @@
 """Собирает текст реестров (без номеров — номера остаются только в JSON как идентификаторы) для инструкции модели из docs/registry/*.json.
-Запуск: python3 tools/registry_text.py  — печатает блок, который стоит в SYSTEM_PROMPT и docs/scheme.md."""
+Запуск: python3 tools/registry_text.py  — печатает блок, который стоит в SYSTEM_PROMPT и docs/prompts.md."""
 import json
 import pathlib
 

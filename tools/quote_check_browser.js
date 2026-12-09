@@ -8,9 +8,9 @@
 // «Доктор Живаго» не проверяется: его текста в открытом доступе нет.
 
 const WORKS = {
-  "chekhov-vishnevyi-sad.md": 472, "pushkin-evgenii-onegin.md": 436, "tolstoy-anna-karenina.md": 1099,
-  "tolstoy-voina-i-mir.md": 11, "tolstoy-voskresenie.md": 1462, "dostoevsky-besy.md": 1544,
-  "dostoevsky-idiot.md": 94, "dostoevsky-bratya-karamazovy.md": 1199, "pushkin-kapitanskaya-dochka.md": 107,
+  "Anton_Chekhov_Vishnevyy_sad.md": 472, "Aleksandr_Pushkin_Evgeniy_Onegin.md": 436, "Lev_Tolstoy_Anna_Karenina.md": 1099,
+  "Lev_Tolstoy_Voyna_i_mir.md": 11, "Lev_Tolstoy_Voskresenie.md": 1462, "Fedor_Dostoevskiy_Besy.md": 1544,
+  "Fedor_Dostoevskiy_Idiot.md": 94, "Fedor_Dostoevskiy_Bratya_Karamazovy.md": 1199,
 };
 const REPORTS = "https://kuzmmamar.github.io/Lit-critic/docs/reports/";
 

@@ -4,7 +4,7 @@
 
   /* ================= Схема: промпты ================= */
 
-  /* Схема владельца (docs/scheme.md, 4.12.2026): шаг 1 — резюме и блоки 1–7,
+  /* Схема владельца (docs/scheme.md; инструкции дословно — docs/prompts.md): шаг 1 — резюме и блоки 1–7,
      шаг 2 — блоки 8–10 по кнопке в отчёте. Тексты совпадают с документом слово в слово (проверяет тест). */
   const SYSTEM_PROMPT = `Ты — ведущий литературный аналитик, специалист по глубинной психологии (юнгианство, архетипический анализ), экзистенциализму, типологии сюжетов и культурной топографии.
 
@@ -355,7 +355,14 @@
     let para = [];
     let list = [];
     let table = [];
+    let quote = [];
     const flushPara = () => { if (para.length) { html.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; } };
+    const flushQuote = () => {   // строки с «>» — цитата-врезка; строки стиха сохраняют переносы
+      if (!quote.length) return;
+      while (quote.length && !quote[quote.length - 1]) quote.pop();
+      html.push("<blockquote>" + quote.map((l) => (l ? inline(l) : "")).join("<br>") + "</blockquote>");
+      quote = [];
+    };
     const flushList = () => {
       if (list.length) {
         html.push("<ul>" + list.map((i) => `<li${i.sub ? ' class="sub"' : ""}>${inline(i.t)}</li>`).join("") + "</ul>");
@@ -373,10 +380,13 @@
         "</tr></thead><tbody>" + body.map((r) => "<tr>" + r.map((c) => "<td>" + inline(c) + "</td>").join("") + "</tr>").join("") +
         "</tbody></table></div>");
     };
-    const flushAll = () => { flushPara(); flushList(); flushTable(); };
+    const flushAll = () => { flushPara(); flushList(); flushTable(); flushQuote(); };
 
     for (const raw of lines) {
       const line = raw.replace(/\s+$/, "");
+      const q = line.match(/^\s*>\s?(.*)$/);
+      if (q) { flushPara(); flushList(); flushTable(); quote.push(q[1].trim()); continue; }
+      flushQuote();
       if (!line.trim()) { flushAll(); continue; }
       if (/^\s*\|.*\|/.test(line)) { flushPara(); flushList(); table.push(line); continue; }
       flushTable();
@@ -662,6 +672,8 @@
     const flush = () => { if (para.length) { items.push({ k: kind || "p", runs: pdfRuns(para.join(" ")) }); para = []; } };
     for (const raw of String(text || "").split("\n")) {
       const line = raw.replace(/\s+$/, "");
+      const q = line.match(/^\s*>\s?(.*)$/);
+      if (q) { flush(); if (q[1].trim()) items.push({ k: "quote", runs: pdfRuns(q[1].trim()) }); continue; }
       if (!line.trim() || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); continue; }
       if (/^\s*\|.*\|/.test(line)) {
         flush();
@@ -1095,10 +1107,16 @@
       if (state.tab === "history") render();
     }).catch(() => {});
   }
+  // Заголовок образца: автор — «название»; heading из index.json уже содержит кавычки (напр. «Махабхарата» (и «Бхагавадгита»))
+  function sampleTitle(x) {
+    const t = x.heading || "«" + x.title + "»";
+    return (x.author ? x.author + " — " : "") + t;
+  }
+
   function splitSample(md) {
     const lines = md.replace(/\r/g, "").split("\n");
-    const note = lines.filter((l) => /^>\s?/.test(l)).map((l) => l.replace(/^>\s?/, "")).join("\n").trim();
     const start = lines.findIndex((l) => /EXECUTIVE SUMMARY/i.test(l));
+    const note = lines.slice(0, start < 0 ? 0 : start).filter((l) => /^>\s?/.test(l)).map((l) => l.replace(/^>\s?/, "")).join("\n").trim();
     const body = lines.slice(start < 0 ? 0 : start).join("\n");
     const cut = body.search(new RegExp("^#{0,4}\\s*" + STEP2_FROM + "\\.", "m"));
     return { note, text: cut > 0 ? body.slice(0, cut).trim() : body.trim(), critics: cut > 0 ? body.slice(cut).trim() : "" };
@@ -1109,8 +1127,8 @@
       samples.map((x) =>
         `<div class="card hist-card">
           <button type="button" class="hist-open" data-act="open-sample" data-file="${esc(x.file)}">
-            <span class="tag">${esc(x.provider || "Gemini")} · образец</span>
-            <div class="card-title">${esc(x.author ? x.author + " — «" + x.title + "»" : x.title)}</div>
+            <span class="tag">${esc(x.provider ? x.provider + " · образец" : "Образец")}</span>
+            <div class="card-title">${esc(sampleTitle(x))}</div>
             <div class="meta-line">${esc(x.check || "Исправлен по правилам")}</div>
           </button>
           <button type="button" class="btn-ghost" data-act="pdf-sample" data-file="${esc(x.file)}" aria-label="Сохранить в PDF">PDF</button>
@@ -1128,7 +1146,7 @@
     }).then((md) => (x.md = md));
     return load.then((md) => {
       const sp = splitSample(md);
-      return { id: "sample:" + x.file, title: (x.author ? x.author + " — " : "") + "«" + x.title + "»", text: sp.text, model: (x.provider || "Gemini") + " · образец",
+      return { id: "sample:" + x.file, title: sampleTitle(x), text: sp.text, model: x.provider ? x.provider + " · образец" : "Образец",
         date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
         critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
     });
@@ -1161,6 +1179,7 @@
       li: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 4, indent: 14, bullet: "•" },
       sub: { size: 10.5, lh: 15.5, w: 400, color: C.soft, before: 0, after: 4, indent: 28, bullet: "–" },
       note: { size: 8.5, lh: 12.5, w: 400, color: C.muted, before: 0, after: 4 },
+      quote: { size: 10.5, lh: 15.5, w: 400, color: C.ink, before: 0, after: 1, indent: 16, italic: true, rule: false, bar: true },
     };
     const M = { l: 50, r: 50, t: 56, b: 58 };
     const width = PDF_W - M.l - M.r;
@@ -1169,7 +1188,7 @@
     const ctx = canvas.getContext("2d");
     ctx.scale(PDF_SCALE, PDF_SCALE);
     ctx.textBaseline = "alphabetic";
-    const font = (st, bold) => `${bold ? 700 : st.w} ${st.size}px ${family}`;
+    const font = (st, bold) => `${st.italic ? "italic " : ""}${bold ? 700 : st.w} ${st.size}px ${family}`;
     const wrap = (runs, st, maxW) => {
       const words = [];
       runs.forEach((r) => r.t.split(/(\s+)/).forEach((w) => { if (w) words.push({ t: w, b: r.b || st.w >= 700 }); }));
@@ -1218,6 +1237,7 @@
           ctx.fillStyle = C.goldSoft; ctx.fillRect(M.l, y - 2, width, st.lh + (j === lines.length - 1 ? 6 : 0));
           ctx.fillStyle = C.gold; ctx.fillRect(M.l, y - 2, 2.5, st.lh + (j === lines.length - 1 ? 6 : 0));
         }
+        if (st.bar) { ctx.fillStyle = C.gold; ctx.fillRect(M.l + 4, y - 1, 1.5, st.lh); }
         let cx = x;
         if (j === 0 && st.bullet) { ctx.font = font(st, false); ctx.fillStyle = C.gold; ctx.fillText(st.bullet, x - 10, y + st.size); }
         for (const w of lines[j]) { ctx.font = font(st, w.b); ctx.fillStyle = w.b ? C.ink : st.color; ctx.fillText(w.t, cx, y + st.size); cx += w.w; }
@@ -1339,7 +1359,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 31. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 32. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {

@@ -9,7 +9,7 @@ const exists = (f) => fs.existsSync(path.join(root, f));
 const errors = [];
 
 // 1. Обязательные документы
-for (const f of ["README.md", "AGENTS.md", "docs/product.md", "docs/roadmap.md", "docs/scheme.md", "docs/tech.md"]) {
+for (const f of ["README.md", "AGENTS.md", "docs/product.md", "docs/roadmap.md", "docs/scheme.md", "docs/prompts.md", "docs/tech.md"]) {
   if (!exists(f)) errors.push(`Нет файла ${f}. Создайте его: это обязательный документ проекта (см. AGENTS.md).`);
 }
 

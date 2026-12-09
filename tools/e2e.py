@@ -136,7 +136,9 @@ def main() -> None:
         n_samples = len(json.loads((ROOT / "docs" / "reports" / "index.json").read_text(encoding="utf-8")))
         page.locator(".tab-item[data-tab=history]").click()
         expect(mine).to_have_count(1)
-        expect(samples).to_have_count(n_samples)                          # образцы Gemini из docs/reports
+        expect(samples).to_have_count(n_samples)                          # образцы из docs/reports
+        expect(samples.filter(has_text="«Махабхарата» (и «Бхагавадгита»)")).to_have_count(1)   # заголовок из heading
+        expect(samples.first.locator(".tag")).to_have_text("Образец")
         page.screenshot(path=str(SHOTS / "4-history.png"))
         page.reload()                                       # история переживает перезапуск
         page.locator(".tab-item[data-tab=history]").click()
@@ -163,6 +165,8 @@ def main() -> None:
         expect(page.locator("#block-0.summary-card")).to_be_visible()
         expect(page.locator("#tail .note", has_text="Gemini")).to_have_count(0)   # пометок «кем сделан разбор» под разбором нет
         expect(page.locator("#blocks")).not_to_contain_text("Разбор сделан")
+        assert page.locator("#blocks blockquote").count() >= 1             # строки с «>» — цитаты на своём месте
+        expect(page.locator("#blocks")).not_to_contain_text("> ")
         page.screenshot(path=str(SHOTS / "4b-sample.png"))
         # PDF: на компьютере (нет «Поделиться» с файлами) файл просто скачивается
         with page.expect_download() as dl:
