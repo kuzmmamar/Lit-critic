@@ -161,7 +161,8 @@ def main() -> None:
         samples.filter(has_text="Идиот").locator("[data-act=open-sample]").click()   # образец открывается целиком: 1–7 и 8–10
         expect(page.locator(".block-card")).to_have_count(10)
         expect(page.locator("#block-0.summary-card")).to_be_visible()
-        expect(page.locator("#tail .note").first).to_contain_text("Gemini")
+        expect(page.locator("#tail .note", has_text="Gemini")).to_have_count(0)   # пометок «кем сделан разбор» под разбором нет
+        expect(page.locator("#blocks")).not_to_contain_text("Разбор сделан")
         page.screenshot(path=str(SHOTS / "4b-sample.png"))
         # PDF: на компьютере (нет «Поделиться» с файлами) файл просто скачивается
         with page.expect_download() as dl:

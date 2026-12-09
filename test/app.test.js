@@ -28,8 +28,8 @@ test("образцы из docs/reports: у каждого резюме, 1–7 и
   assert.ok(list.length >= 1);
   for (const x of list) {
     const md = fs.readFileSync(path.join(dir, x.file), "utf8");
-    assert.match(md, /^> Разбор (сделан в Gemini|написан Claude)/m, x.file + ": указано, кто писал разбор");
-    assert.match(md, /^> Проверка/m, x.file + ": есть пометка о проверке");
+    assert.ok(!/^>/m.test(md), x.file + ": в разборе нет служебной шапки — она в NOTES.md");
+    assert.ok(!/Разбор (сделан|написан)|\bGemini\b|\bClaude\b|не сверен/i.test(md), x.file + ": в тексте нет пометок о том, кем и как сделан разбор");
     const body = md.slice(md.indexOf("### EXECUTIVE SUMMARY"));
     const cut = body.indexOf("### 8.");
     assert.deepStrictEqual(app.parseAnalysis(body.slice(0, cut)).blocks.map((b) => b.n), [1, 2, 3, 4, 5, 6, 7], x.file);
@@ -343,4 +343,11 @@ test("краткое содержание: отдельный абзац пос�
   assert.strictEqual(app.parseAnalysis("### EXECUTIVE SUMMARY\nСмысл.\n\n1. СМЫСЛОВОЙ ИСТОК\nТекст.").plot, "", "старые ответы без раздела работают");
   const items = app.pdfItems({ title: "О", text: fixtureMain });
   assert.ok(items.some((x) => x.k === "h2" && x.runs[0].t === "Краткое содержание"), "раздел попадает в PDF");
+});
+
+test("правило: в разборе нет служебных пометок о том, кем и как он сделан", () => {
+  assert.match(app.SYSTEM_PROMPT, /служебных пометок: не пиши, кем, где и как сделан разбор/);
+  assert.match(app.CRITICS_PROMPT, /служебных пометок \(кем, где и как сделан разбор/);
+  const notes = fs.readFileSync(path.join(__dirname, "..", "docs", "reports", "NOTES.md"), "utf8");
+  assert.match(notes, /Разбор сделан в Gemini/, "сведения об источниках сохранены в NOTES.md");
 });
