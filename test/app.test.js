@@ -253,8 +253,8 @@ test("реестры ролей и сюжетов из docs/registry стоят 
   const roles = reg("character-roles.json").roles;
   const plots = reg("literary-plots.json");
   assert.strictEqual(roles.length, 12);
-  assert.strictEqual(plots.plots.length, 42);
-  assert.strictEqual(plots.families.length, 7);
+  assert.strictEqual(plots.plots.length, 54);
+  assert.strictEqual(plots.families.length, 8);
   for (const r of roles) assert.ok(app.SYSTEM_PROMPT.includes(`- ${r.title} — ${r.description}`), "роль " + r.id);
   for (const f of plots.families) assert.ok(app.SYSTEM_PROMPT.includes(`\n${f.title}:\n`), "семейство " + f.id);
   for (const p of plots.plots) assert.ok(app.SYSTEM_PROMPT.includes(`- ${p.title} — ${p.description}`), "сюжет " + p.id);
@@ -305,14 +305,10 @@ test("в образцах нет номеров ролей и сюжетов, с
   assert.deepStrictEqual(r.found, [], "в каждом образце не меньше трёх сюжетов");
 });
 
-{
+test("в образцах роли и сюжеты — из реестра, семейства совпадают", () => {
   const r = registryIssues();
-  const bad = [...r.plots, ...r.roles];
-  // Надо исправить: образцы 9.12.2026 содержат сюжеты и семейства не из реестра. Тест не роняет сборку, но выводит список.
-  test("в образцах роли и сюжеты — из реестра", { todo: bad.length ? `надо исправить: ${bad.length} расхождений с реестром` : false }, () => {
-    assert.deepStrictEqual(bad, []);
-  });
-}
+  assert.deepStrictEqual([...r.plots, ...r.roles], []);
+});
 
 test("PDF: разбор раскладывается на резюме и блоки, жирный текст сохраняется", () => {
   const items = app.pdfItems({ title: "Онегин", meta: "Gemini", text: fixtureMain, critics: fixtureCritics, note: "пометка" });
