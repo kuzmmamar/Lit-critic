@@ -138,7 +138,8 @@ def main() -> None:
         expect(mine).to_have_count(1)
         expect(samples).to_have_count(n_samples)                          # образцы из docs/reports
         expect(samples.filter(has_text="«Махабхарата» (и «Бхагавадгита»)")).to_have_count(1)   # заголовок из heading
-        expect(samples.first.locator(".tag")).to_have_text("Образец")
+        expect(samples.first.locator(".tag")).to_have_count(0)            # меток «Образец» и подписей нет
+        expect(samples.first).not_to_contain_text("бразец")
         expect(samples.first).not_to_contain_text("Исправлен")           # служебных подписей в карточке нет
         page.screenshot(path=str(SHOTS / "4-history.png"))
         page.reload()                                       # история переживает перезапуск

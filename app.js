@@ -1104,7 +1104,7 @@
       <div id="tail">${cut}${cur.sampleNote ? `<p class="note">${esc(cur.sampleNote).replace(/\n/g, "<br>")}</p>` : ""}${cur.status === "done" ? '<p class="note">Адреса и прототипы модель называет по памяти и может ошибаться. Перед поездкой или цитированием сверяйте их с источниками.</p>' : ""}</div>`;
   }
 
-  /* Образцы: разборы Gemini из docs/reports, только для чтения */
+  /* Готовые разборы из docs/reports, только для чтения */
   const REPORTS_URL = "docs/reports/index.json";
   let samples = null; // null — не загружены, [] — нет или ошибка
   function loadSamples() {
@@ -1131,11 +1131,10 @@
   }
   function samplesHtml() {
     if (!samples || !samples.length) return "";
-    return `<div class="section-head"><h2>Образцы</h2><span>${samples.length}</span></div>` +
+    return `<div class="section-head"><h2>Готовые разборы</h2><span>${samples.length}</span></div>` +
       samples.map((x) =>
         `<div class="card hist-card">
           <button type="button" class="hist-open" data-act="open-sample" data-file="${esc(x.file)}">
-            <span class="tag">Образец</span>
             <div class="card-title">${esc(sampleTitle(x))}</div>
           </button>
           <button type="button" class="btn-ghost" data-act="pdf-sample" data-file="${esc(x.file)}" aria-label="Сохранить в PDF">PDF</button>
@@ -1153,7 +1152,7 @@
     }).then((md) => (x.md = md));
     return load.then((md) => {
       const sp = splitSample(md);
-      return { id: "sample:" + x.file, title: sampleTitle(x), text: sp.text, model: "Образец",
+      return { id: "sample:" + x.file, title: sampleTitle(x), text: sp.text, model: "",
         date: Date.parse(x.date) || Date.now(), status: "done", error: "", truncated: false, sample: true, sampleNote: sp.note,
         critics: sp.critics ? { text: sp.critics, status: "done", error: "" } : null };
     });
@@ -1366,7 +1365,7 @@
         </div>
         <button type="button" class="btn-ghost" data-act="reset-prompt">Вернуть исходную схему</button>
       </details>
-      <p class="note">Lit Critic · версия 36. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
+      <p class="note">Lit Critic · версия 37. Разборы и настройки лежат на этом устройстве; при удалении значка с экрана «Домой» они пропадут.</p>`;
   }
 
   function render() {
@@ -1614,13 +1613,13 @@
       if (!x) return;
       if (busy()) { toast("Дождитесь конца текущего разбора"); return; }
       sampleCur(x).then((c) => { state.current = c; state.tab = "analyze"; render(); window.scrollTo(0, 0); })
-        .catch(() => toast("Не удалось открыть образец"));
+        .catch(() => toast("Не удалось открыть разбор"));
     }
     else if (act === "pdf") { exportPdf(cur); }
     else if (act === "pdf-hist") { const h = state.history.find((x) => x.id === el.dataset.id); if (h) exportPdf(histCur(h)); }
     else if (act === "pdf-sample") {
       const x = (samples || []).find((y) => y.file === el.dataset.file);
-      if (x) sampleCur(x).then(exportPdf).catch(() => toast("Не удалось открыть образец"));
+      if (x) sampleCur(x).then(exportPdf).catch(() => toast("Не удалось открыть разбор"));
     }
     else if (act === "del") {
       const id = el.dataset.id;
