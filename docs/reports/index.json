@@ -161,11 +161,25 @@
     "date": "2026-12-09"
   },
   {
+    "file": "Mikhail_Lermontov_Maskarad.md",
+    "author": "Михаил Лермонтов",
+    "title": "Маскарад",
+    "heading": "«Маскарад»",
+    "date": "2026-12-11"
+  },
+  {
     "file": "Mikhail_Sholokhov_Tikhiy_Don.md",
     "author": "Михаил Шолохов",
     "title": "Тихий Дон",
     "heading": "«Тихий Дон»",
     "date": "2026-12-09"
+  },
+  {
+    "file": "Sofokl_Tsar_Edip.md",
+    "author": "Софокл",
+    "title": "Царь Эдип",
+    "heading": "«Царь Эдип»",
+    "date": "2026-12-11"
   },
   {
     "file": "Vyasa_Makhabkharata_Bhagavadgita.md",

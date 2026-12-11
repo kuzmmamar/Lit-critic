@@ -11,7 +11,7 @@ const WORKS = {
   "Anton_Chekhov_Vishnevyy_sad.md": 472, "Aleksandr_Pushkin_Evgeniy_Onegin.md": 436, "Lev_Tolstoy_Anna_Karenina.md": 1099,
   "Lev_Tolstoy_Voyna_i_mir.md": 11, "Lev_Tolstoy_Voskresenie.md": 1462, "Fedor_Dostoevskiy_Besy.md": 1544,
   "Fedor_Dostoevskiy_Idiot.md": 94, "Fedor_Dostoevskiy_Bratya_Karamazovy.md": 1199, "Aleksandr_Pushkin_Kapitanskaya_dochka.md": 107,
-  "Gomer_Iliada.md": 5354, "Gomer_Odisseya.md": 5355, "Aleksandr_Ostrovskiy_Bespridannitsa.md": 1202,
+  "Gomer_Iliada.md": 5354, "Gomer_Odisseya.md": 5355, "Aleksandr_Ostrovskiy_Bespridannitsa.md": 1202, "Mikhail_Lermontov_Maskarad.md": 1247,
 };
 const REPORTS = "https://kuzmmamar.github.io/Lit-critic/docs/reports/";
 
